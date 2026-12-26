@@ -73,7 +73,7 @@
   .vol input[type=range]{width:84px;accent-color:var(--lcd)}
   .msg{display:none;margin-top:8px;font-size:12.5px;color:var(--warn);line-height:1.6}
   .msg a{color:#ffd9a0}
-  .undo{position:fixed;left:50%;bottom:18px;transform:translate(-50%,90px);background:#1d1d22;border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;gap:10px;align-items:center;font-size:13px;z-index:60;transition:transform .25s;box-shadow:0 8px 30px rgba(0,0,0,.5);max-width:92vw}
+  .undo{position:fixed;left:50%;bottom:18px;transform:translate(-50%,90px);background:#1d1d22;border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;gap:10px;align-items:center;font-size:13px;z-index:400;transition:transform .25s;box-shadow:0 8px 30px rgba(0,0,0,.5);max-width:92vw}
   .undo.open{transform:translate(-50%,0)}
   .undo span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .picker{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:70}
@@ -191,6 +191,20 @@
   .sheetbox input{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;font-size:16px;background:#141419;color:var(--ink)}
   .sheetrow{display:flex;gap:8px;margin-top:10px;align-items:center}
   .sheetrow #sheetAdd{margin-left:auto}
+  .morg{display:none;position:fixed;inset:0;z-index:260;background:#101014;flex-direction:column}
+  .morg.open{display:flex}
+  .morghead{display:flex;align-items:center;gap:8px;padding:12px;border-bottom:1px solid var(--line)}
+  .morgtitle{font-weight:700;font-size:16px;flex:1}
+  .morgsel{padding:10px 12px 0}
+  .morgbody{flex:1;overflow-y:auto;padding:10px 12px}
+  .morgbar{display:flex;align-items:center;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:#141419}
+  .morgcount{flex:1;color:var(--dim);font-size:13px}
+  .track.msel{cursor:pointer}
+  .mcheck{width:24px;height:24px;flex:none;border:2px solid var(--line);border-radius:6px;color:#08130a;font-weight:900;display:flex;align-items:center;justify-content:center;font-size:14px}
+  .track.msel.on .mcheck{background:var(--accent);border-color:var(--accent)}
+  .track.msel.on{background:#1d2b1a}
+  .morgdest{display:block;width:100%;text-align:left;margin-bottom:8px}
+  .morgback{margin-bottom:10px}
   .tabbar{display:none}
   .searchrow{display:none;gap:8px;margin:0 0 8px}
   @media (max-width:720px){
@@ -429,10 +443,30 @@
     <div class="err" id="sheetErr"></div>
   </div>
 </div>
+<div class="morg" id="mOrg">
+  <div class="morghead">
+    <div class="morgtitle">整理</div>
+    <button class="iconbtn" id="mOrgClose" title="閉じる">✕</button>
+  </div>
+  <div class="morgsel">
+    <div class="listdd">
+      <button type="button" class="ddbtn" id="mOrgSelBtn"><span id="mOrgSelLabel">—</span><span class="ddcaret">▾</span></button>
+      <div class="ddmenu" id="mOrgMenu"></div>
+    </div>
+  </div>
+  <div class="morgbody" id="mOrgBody"></div>
+  <div class="morgbar" id="mOrgBar">
+    <span class="morgcount" id="mOrgCount">0曲選択中</span>
+    <button class="btn small" id="mOrgMove">移動</button>
+    <button class="btn small" id="mOrgCopy">コピー</button>
+    <button class="btn small danger" id="mOrgDel">削除</button>
+  </div>
+</div>
 <nav class="tabbar" id="tabbar">
   <button type="button" class="tabbtn" id="tabAdd">＋ URLを追加</button>
   <button type="button" class="tabbtn" id="tabSearch">検索</button>
   <button type="button" class="tabbtn" id="tabStage">映像を小さく</button>
+  <button type="button" class="tabbtn" id="tabOrg">整理</button>
 </nav>
 
 <div class="picker" id="menuPicker">
@@ -1495,6 +1529,120 @@ $('tabStage').onclick = () => {
 document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement && stageSize() === 'max') { S.settings.stageSize = 'normal'; save(); paintStage(); }
 });
+/* ================= mobile organizer: select tracks, then move / copy / delete ================= */
+let MORG = { listId: null, sel: new Set(), mode: 'pick' };
+function morgList(){ return listById(MORG.listId); }
+function snapshotLib(){ return JSON.stringify({ themes: S.themes, lists: S.lists, tracks: S.tracks }); }
+function restoreLib(snap){ const s = JSON.parse(snap); S.themes = s.themes; S.lists = s.lists; S.tracks = s.tracks; }
+function openMOrg(){
+  const cur = viewList();
+  if (!MORG.listId || !morgList() || !tracksAccessible(morgList()))
+    MORG.listId = (cur && tracksAccessible(cur)) ? cur.id : (S.lists.find(tracksAccessible) || {}).id || null;
+  MORG.sel.clear(); MORG.mode = 'pick';
+  $('mOrg').classList.add('open');
+  renderMOrg();
+}
+function closeMOrg(){ $('mOrg').classList.remove('open'); $('mOrgMenu').classList.remove('open'); }
+function fillMOrgMenu(){
+  const menu = $('mOrgMenu'); menu.innerHTML = '';
+  S.themes.forEach(th => {
+    const ls = S.lists.filter(l => l.themeId === th.id);
+    if (!ls.length) return;
+    const h = document.createElement('div'); h.className = 'ddtheme';
+    h.innerHTML = '<span class="ddtname"></span>'; h.querySelector('.ddtname').textContent = th.name;
+    menu.appendChild(h);
+    ls.forEach(l => {
+      const b = document.createElement('button'); b.type = 'button';
+      b.className = 'dditem' + (l.id === MORG.listId ? ' cur' : '');
+      b.textContent = dispName(l) + (l.locked ? '（ロック中）' : '');
+      b.onclick = () => { menu.classList.remove('open'); if (!l.locked) { MORG.listId = l.id; MORG.sel.clear(); MORG.mode = 'pick'; renderMOrg(); } };
+      menu.appendChild(b);
+    });
+  });
+}
+function paintMOrgBar(){
+  const n = MORG.sel.size;
+  $('mOrgCount').textContent = n + '曲選択中';
+  $('mOrgMove').disabled = !n; $('mOrgCopy').disabled = !n; $('mOrgDel').disabled = !n;
+  $('mOrgBar').style.display = MORG.mode === 'pick' ? 'flex' : 'none';
+}
+function renderMOrg(){
+  const l = morgList();
+  $('mOrgSelLabel').textContent = l ? ((themeById(l.themeId) || {}).name + '／' + dispName(l)) : '—';
+  const box = $('mOrgBody');
+  const st = box.scrollTop;
+  box.innerHTML = '';
+  if (MORG.mode !== 'pick') { renderMOrgDest(box); paintMOrgBar(); return; }
+  if (!l) { box.innerHTML = '<div class="empty">再生リストがありません。</div>'; paintMOrgBar(); return; }
+  if (l.locked) { box.innerHTML = '<div class="empty">この再生リストはロックされています。</div>'; paintMOrgBar(); return; }
+  const arr = tracksOf(l);
+  if (!arr.length) box.innerHTML = '<div class="empty">曲がありません。</div>';
+  arr.forEach(t => {
+    const row = document.createElement('div');
+    row.className = 'track msel' + (MORG.sel.has(t.id) ? ' on' : '');
+    const cb = document.createElement('span'); cb.className = 'mcheck'; cb.textContent = MORG.sel.has(t.id) ? '✓' : '';
+    row.appendChild(cb);
+    if (t.type === 'youtube') { const im = document.createElement('img'); im.className = 'tt'; im.alt = ''; im.src = 'https://i.ytimg.com/vi/' + t.videoId + '/hqdefault.jpg'; row.appendChild(im); }
+    const ti = document.createElement('div'); ti.className = 'ti'; ti.textContent = t.title || t.url || ''; row.appendChild(ti);
+    row.onclick = () => { if (MORG.sel.has(t.id)) MORG.sel.delete(t.id); else MORG.sel.add(t.id); renderMOrg(); };
+    box.appendChild(row);
+  });
+  box.scrollTop = st;
+  paintMOrgBar();
+}
+function renderMOrgDest(box){
+  const src = morgList(); if (!src) return;
+  const head = document.createElement('div'); head.className = 'morgtitle';
+  head.textContent = (MORG.mode === 'dest-copy' ? 'コピー先' : '移動先') + 'の再生リスト';
+  box.appendChild(head);
+  const back = document.createElement('button'); back.className = 'btn ghost small morgback'; back.textContent = '← 戻る';
+  back.onclick = () => { MORG.mode = 'pick'; renderMOrg(); };
+  box.appendChild(back);
+  const cands = S.lists.filter(l => tracksAccessible(l) && l.id !== src.id && (src.kind === 'links' ? l.kind === 'links' : l.kind !== 'links'));
+  if (!cands.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = '宛先にできる再生リストがありません。'; box.appendChild(e); return; }
+  cands.forEach(l => {
+    const b = document.createElement('button'); b.className = 'btn morgdest';
+    b.textContent = ((themeById(l.themeId) || {}).name || '') + '／' + dispName(l);
+    b.onclick = () => batchApply(l);
+    box.appendChild(b);
+  });
+}
+function batchApply(dst){
+  const src = morgList(); if (!src || !dst) return;
+  const mode = MORG.mode === 'dest-copy' ? 'copy' : 'move';
+  const snap = snapshotLib();
+  const arr = tracksOf(src);
+  const picked = arr.filter(t => MORG.sel.has(t.id));
+  if (!picked.length) return;
+  if (mode === 'move') {
+    picked.forEach(t => {
+      const i = arr.findIndex(x => x.id === t.id); if (i >= 0) arr.splice(i, 1);
+      tracksOf(dst).push(t);
+      if (S.play.trackId === t.id) S.play.listId = dst.id;
+    });
+  } else {
+    picked.forEach(t => { const c = JSON.parse(JSON.stringify(t)); c.id = uid(); c.updatedAt = nowIso(); tracksOf(dst).push(c); });
+  }
+  touchList(src); touchList(dst); save(); renderLibrary();
+  MORG.sel.clear(); MORG.mode = 'pick'; renderMOrg();
+  showUndo(picked.length + '曲を「' + dispName(dst) + '」へ' + (mode === 'copy' ? 'コピー' : '移動') + 'しました', () => { restoreLib(snap); renderMOrg(); });
+}
+$('tabOrg').onclick = openMOrg;
+$('mOrgClose').onclick = closeMOrg;
+$('mOrgSelBtn').onclick = () => { fillMOrgMenu(); $('mOrgMenu').classList.toggle('open'); };
+$('mOrgMove').onclick = () => { if (MORG.sel.size) { MORG.mode = 'dest-move'; renderMOrg(); } };
+$('mOrgCopy').onclick = () => { if (MORG.sel.size) { MORG.mode = 'dest-copy'; renderMOrg(); } };
+$('mOrgDel').onclick = () => {
+  const src = morgList(); if (!src || !MORG.sel.size) return;
+  if (!confirm(MORG.sel.size + '曲を削除しますか？')) return;
+  const snap = snapshotLib();
+  const arr = tracksOf(src);
+  const n = MORG.sel.size;
+  for (let i = arr.length - 1; i >= 0; i--) if (MORG.sel.has(arr[i].id)) arr.splice(i, 1);
+  touchList(src); save(); renderLibrary();
+  MORG.sel.clear(); renderMOrg();
+  showUndo(n + '曲を削除しました', () => { restoreLib(snap); renderMOrg(); });
+};
 $('tabSearch').onclick = () => {
   const row = $('searchRow');
   const willOpen = !row.classList.contains('open');
