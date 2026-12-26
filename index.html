@@ -410,6 +410,12 @@
   html:has(.morg.open,.sharemodal.open,.picker.open,.scanmodal.open,.qrmodal.open,.sheet.open),
   body:has(.morg.open,.sharemodal.open,.picker.open,.scanmodal.open,.qrmodal.open,.sheet.open){overflow:hidden !important}
   .morgbody,.sharetree{overscroll-behavior:contain}
+  .xhead{font-size:12px;font-weight:700;color:var(--dim);border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
+  .xbtns{display:flex;gap:8px;margin-top:6px}
+  .xbtns .btn{flex:1;min-height:42px}
+  .xnote{font-size:11.5px;color:var(--dim);margin-top:6px;line-height:1.5}
+  .sheetbox{max-height:90vh;max-height:90dvh;overflow:auto}
+  @media (max-width:720px){ #btnShareAdd{display:none} }
 </style>
 </head>
 <body>
@@ -446,6 +452,7 @@
       <h2>ライブラリ</h2>
       <input type="text" id="libSearch" placeholder="曲を検索">
       <div class="sp">
+        <button class="btn small" id="btnShareAdd">＋ 追加・共有</button>
         <button class="btn small" id="btnOrg">編集</button>
         <input type="file" id="fileImport" accept="application/json,.json" style="display:none">
       </div>
@@ -516,13 +523,18 @@
   <div class="sheetbox">
     <div class="sheettitle" id="sheetTitle">URLを追加</div>
     <div class="addtarget"><span class="atlabel">追加先</span><button type="button" class="atbtn" data-addtarget="my">マイリスト</button><button type="button" class="atbtn" data-addtarget="cur">現在のリスト</button></div>
-    <input type="text" id="sheetInput" placeholder="URLを貼る（YouTube以外は「リンク集」へ）">
+    <input type="text" id="sheetInput" placeholder="URL・共有リンクを貼る">
     <div class="sheetrow">
       <button class="btn ghost" id="sheetPaste">貼り付け</button>
       <button class="btn ghost" id="sheetCancel">やめる</button>
       <button class="btn" id="sheetAdd">＋ 追加</button>
     </div>
     <div class="err" id="sheetErr"></div>
+    <div class="xhead">受け取る</div>
+    <div class="xbtns"><button class="btn ghost" id="xScan">QRを読み取る</button><button class="btn ghost" id="xFile">ファイルから</button></div>
+    <div class="xnote">QR・ファイル・共有リンクは、相手と同じ名前のリストに追加されます（消えません）</div>
+    <div class="xhead">共有する</div>
+    <div class="xbtns"><button class="btn ghost" id="xSend">曲を選んで共有（QR・ファイル）</button></div>
   </div>
 </div>
 <div class="morg" id="mOrg">
@@ -546,7 +558,7 @@
   </div>
 </div>
 <nav class="tabbar" id="tabbar">
-  <button type="button" class="tabbtn" id="tabAdd">＋ URLを追加</button>
+  <button type="button" class="tabbtn" id="tabAdd">＋ 追加・共有</button>
   <button type="button" class="tabbtn" id="tabSearch">検索</button>
   <button type="button" class="tabbtn" id="tabStage">映像を小さく</button>
   <button type="button" class="tabbtn" id="tabOrg">編集</button>
@@ -563,21 +575,21 @@
     <div class="qrcard">
       <div class="qrtitle" id="qrTitle"></div>
       <div class="qrbox" id="qrBox"></div>
-      <div class="qrnote">受け取る人は、ミニプレイヤーの「⋯」→「受け取る（QRをカメラで読み取る）」で読んでください。iPhoneのカメラで読むと、アプリではなくブラウザに入ります。追加だけで、同じ曲は入りません</div>
+      <div class="qrnote">受け取る人は、ミニプレイヤーの「＋ 追加・共有」→「QRを読み取る」で読んでください。iPhoneのカメラで読むと、アプリではなくブラウザに入ります。追加だけで、同じ曲は入りません</div>
       <button class="btn ghost" id="qrCopy">リンクをコピー</button>
       <button class="btn" id="qrClose">閉じる</button>
     </div>
   </div>
   <div class="sharemodal" id="shareModal">
     <div class="sharecard">
-      <div class="pickertitle">渡すものを選ぶ</div>
-      <div class="qrnote" style="margin:0">テーマ・リスト・曲にチェックを入れます（▸で曲を表示）。ロック中のものは、解除してから渡せます。</div>
+      <div class="pickertitle">共有するものを選ぶ</div>
+      <div class="qrnote" style="margin:0">テーマ・リスト・曲にチェックを入れます（▸で曲を表示）。ロック中のものは、解除してから共有できます。</div>
       <div class="sharetree" id="shareTree"></div>
       <div class="sharebtns">
         <span class="count" id="shareCount"></span>
         <button class="btn ghost small" id="shareCancel">やめる</button>
         <button class="btn small" id="shareFile">ファイルで書き出す</button>
-        <button class="btn small" id="shareQr">QRで渡す</button>
+        <button class="btn small" id="shareQr">QRで共有</button>
       </div>
     </div>
   </div>
@@ -1224,7 +1236,6 @@ $('menuPicker').addEventListener('click', e => { if (e.target === $('menuPicker'
 function openThemeMenu(id){
   const th = themeById(id); if (!th) return;
   const items = [{ label: '名前変更', fn: () => renameTheme(id) }];
-  if (themeAccessible(th)) items.push({ label: 'このテーマを渡す（ファイル／QR）', fn: () => openShare({ themeId: id }) });
   if (!th.system) items.push({ label: !th.locked ? 'テーマをロックする' : (UT.has(th.id) ? 'テーマをロックし直す' : 'テーマのロックを外す'), fn: () => themeLockFlow(th) });
   if (!th.system) items.push({ label: 'テーマを削除（再生リストは未分類へ）', danger: true, fn: () => deleteTheme(id) });
   openMenu(themeName(th), items);
@@ -1700,7 +1711,6 @@ function manageListMenu(p, refresh){
   const items = [
     { label: 'リスト名を変更', fn: () => renameListFlow(p, refresh) },
     { label: !p.locked ? 'ロックする' : (UL.has(p.id) ? 'ロックし直す' : 'ロックを外す'), fn: () => lockFlow(p, refresh) },
-    { label: 'このリストを渡す（ファイル／QR・曲も選べる）', fn: () => openShare({ listId: p.id }) },
     { label: 'テーマ名を変更', fn: () => { if (th) { renameTheme(th.id); refresh(); } } },
     ...(th && !th.system ? [{ label: !th.locked ? 'テーマをロックする' : (UT.has(th.id) ? 'テーマをロックし直す' : 'テーマのロックを外す'), fn: () => themeLockFlow(th, refresh) }] : []),
     { label: 'リストを削除', danger: true, fn: () => deleteListFlow(p, refresh) },
@@ -1884,10 +1894,11 @@ $('urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnAd
 function sheetTarget(){ return addTargetList(); }
 function openAddSheet(){
   const p = sheetTarget();
-  $('sheetTitle').textContent = 'URLを追加' + (p ? '（「' + dispName(p) + '」へ）' : '');
+  $('sheetTitle').textContent = '追加・共有' + (p ? '（URLは「' + dispName(p) + '」へ）' : '');
   $('sheetErr').style.display = 'none';
   $('addSheet').classList.add('open');
-  setTimeout(() => $('sheetInput').focus(), 60);
+  // 指で操作する端末ではキーボードを自動で出さない（下のボタンが隠れるため）
+  if (!matchMedia('(pointer: coarse)').matches) setTimeout(() => $('sheetInput').focus(), 60);
 }
 $('sheetCancel').onclick = () => $('addSheet').classList.remove('open');
 $('addSheet').addEventListener('click', e => { if (e.target === $('addSheet')) $('addSheet').classList.remove('open'); });
@@ -1908,6 +1919,17 @@ $('sheetAdd').onclick = async () => {
 };
 $('sheetInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('sheetAdd').click(); });
 $('tabAdd').onclick = () => openAddSheet();
+$('btnShareAdd').onclick = () => openAddSheet();
+const closeAddSheet = () => $('addSheet').classList.remove('open');
+$('xScan').onclick = () => { closeAddSheet(); openScan(); };
+$('xFile').onclick = () => { closeAddSheet(); $('fileReceive').click(); };
+/* 共有は、いま表示しているリスト（テーマ表示ならテーマ）にチェックを入れた状態で開く */
+$('xSend').onclick = () => {
+  closeAddSheet();
+  const l = viewList();
+  if (S.view.mode === 'theme') openShare({ themeId: S.view.themeId });
+  else openShare(l && tracksAccessible(l) ? { listId: l.id } : undefined);
+};
 function stageSize(){
   if (S.settings.stageSize) return S.settings.stageSize;
   return S.settings.shrink ? 'small' : 'normal';
@@ -2181,10 +2203,6 @@ function doExport(){
 }
 $('btnLibMenu').onclick = () => {
   const items = [
-    { label: '渡す（テーマ・リスト・曲を選ぶ）', fn: () => openShare() },
-    { label: '受け取る（QRをカメラで読み取る）', fn: openScan },
-    { label: '受け取る（リンクを貼り付け）', fn: () => { openAddSheet(); $('sheetTitle').textContent = '受け取ったリンクを貼り付け'; } },
-    { label: '受け取る（ファイルから追加）', fn: () => $('fileReceive').click() },
     { label: 'バックアップを書き出し', fn: doExport },
     { label: 'バックアップから復元（全体を置き換え）', danger: true, fn: () => $('fileImport').click() }
   ];
@@ -2197,7 +2215,7 @@ $('fileImport').addEventListener('change', async () => {
   if (!f) return;
   try {
     const json = JSON.parse(await f.text());
-    if (json && (json.format === 'mini-player-share' || json.format === 'mini-player-list')) { alert('これは受け渡し用のファイルです。メニューの「受け取る（ファイルから追加）」で読み込んでください。'); return; }
+    if (json && (json.format === 'mini-player-share' || json.format === 'mini-player-list')) { alert('これは受け渡し用のファイルです。「追加・共有」の「ファイルから」で読み込んでください。'); return; }
     let next = null;
     if (json && json.format === 'mini-player-library' && Array.isArray(json.themes) && Array.isArray(json.lists)) {
       if (json.version !== 2) { alert('対応していないバージョンのファイルです（version: ' + json.version + '）'); return; }
@@ -2544,7 +2562,7 @@ const sendableThemes = () => S.themes.map(th => ({ th, ok: themeAccessible(th), 
 function openShare(pre){
   SHARE.sel = new Set(); SHARE.open = new Set();
   const lists = !pre ? [] : pre.listId ? [listById(pre.listId)] : S.lists.filter(l => l.themeId === pre.themeId);
-  if (pre && pre.listId && lists[0] && !tracksAccessible(lists[0])) { alert('ロック中のリストは渡せません。先にロックを外してください。'); return; }
+  if (pre && pre.listId && lists[0] && !tracksAccessible(lists[0])) { alert('ロック中のリストは共有できません。先にロックを外してください。'); return; }
   lists.filter(l => l && tracksAccessible(l)).forEach(l => tracksOf(l).forEach(t => SHARE.sel.add(shareKey(l, t))));
   if (pre && pre.listId) SHARE.open.add(pre.listId);
   renderShare();
@@ -2567,12 +2585,12 @@ function shareRow(cls, text, keys, extra){
 function renderShare(){
   const box = $('shareTree'), top = box.scrollTop; box.innerHTML = '';
   sendableThemes().forEach(({ th, ok, lists }) => {
-    if (!ok) { box.appendChild(shareRow('th', '🔒 ロック中のテーマ（解除してから渡せます）', null)); return; }
+    if (!ok) { box.appendChild(shareRow('th', '🔒 ロック中のテーマ（解除してから共有できます）', null)); return; }
     const all = [];
     lists.forEach(l => { if (tracksAccessible(l)) tracksOf(l).forEach(t => all.push(shareKey(l, t))); });
     box.appendChild(shareRow('th', '📁 ' + themeName(th), all));
     lists.forEach(l => {
-      if (!tracksAccessible(l)) { box.appendChild(shareRow('li', '🔒 ロック中（解除してから渡せます）', null)); return; }
+      if (!tracksAccessible(l)) { box.appendChild(shareRow('li', '🔒 ロック中（解除してから共有できます）', null)); return; }
       const tr = tracksOf(l), fold = document.createElement('button');
       fold.type = 'button'; fold.className = 'sfold'; fold.textContent = SHARE.open.has(l.id) ? '▾' : '▸'; fold.title = '曲を表示';
       fold.onclick = e => { e.preventDefault(); SHARE.open.has(l.id) ? SHARE.open.delete(l.id) : SHARE.open.add(l.id); renderShare(); };
@@ -2635,10 +2653,10 @@ function openShareQr(){
   const themes = sharePick(); if (!themes.length) return;
   if (typeof qrcode !== 'function') { alert('QRの準備ができていません。'); return; }
   const url = shareUrl(themes);
-  if (url.length > 1400) { alert('選んだ曲が多すぎてQRに入りません。曲を減らすか、ファイルで渡してください。'); return; }
+  if (url.length > 1400) { alert('選んだ曲が多すぎてQRに入りません。曲を減らすか、ファイルで共有してください。'); return; }
   let qr = null;
   for (let t = 4; t <= 40 && !qr; t++) { try { const c = qrcode(t, 'L'); c.addData(url); c.make(); qr = c; } catch (e) {} }
-  if (!qr) { alert('QRを作れませんでした。ファイルで渡してください。'); return; }
+  if (!qr) { alert('QRを作れませんでした。ファイルで共有してください。'); return; }
   QR_URL = url;
   $('qrCopy').textContent = 'リンクをコピー';
   $('qrTitle').textContent = shareLabel(themes);
