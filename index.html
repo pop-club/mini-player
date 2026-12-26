@@ -30,6 +30,16 @@
     .library .libselect{display:block}
     .library .sprow{display:flex}
   }
+  /* mid widths: the whole top row (deck + view) sticks while the library scrolls */
+  .toprow{display:block}
+  @media (min-width:1200px){ .toprow{display:contents} }
+  @media (min-width:921px) and (max-width:1199px){
+    body.bar .toprow, body.org .toprow{display:contents}
+    body:not(.org):not(.bar) .wrap{display:flex;flex-direction:column}
+    body:not(.org):not(.bar) .toprow{display:flex;gap:8px;position:sticky;top:8px;z-index:40;background:var(--bg)}
+    body:not(.org):not(.bar) .toprow .deck{width:400px;flex:none;order:1}
+    body:not(.org):not(.bar) .toprow .stagewrap{flex:1;min-width:0;order:2}
+  }
   @media (max-width:640px){.wrap{padding:8px;gap:10px}}
   .stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;border:1px solid #000;box-shadow:0 4px 18px rgba(0,0,0,.45)}
   .stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
@@ -232,6 +242,7 @@
 </head>
 <body>
 <div class="wrap">
+  <div class="toprow">
   <div class="stagewrap"><div class="stage" id="stage"></div></div>
   <div class="deck" id="deck">
     <div class="lcd"><div class="lcdrow"><div class="t" id="lcdTitle">—</div><div class="time" id="lcdTime">0:00 / 0:00</div></div><div class="lcdsub" id="pbInfo">再生中：—</div></div>
@@ -252,6 +263,7 @@
       <button class="btn small" id="btnLinkOpen">開く</button>
       <button class="btn ghost small" id="btnLinkNext">次へ</button>
     </div>
+  </div>
   </div>
   <section class="library">
     <div class="libhead">
