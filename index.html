@@ -107,7 +107,8 @@
   .ddbtn{width:100%;display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px;background:#141419;color:var(--ink);cursor:pointer}
   .ddmenu{display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;background:#141419;border:1px solid var(--line);border-radius:8px;max-height:52vh;overflow:auto;z-index:40;box-shadow:0 10px 28px rgba(0,0,0,.5);padding:4px}
   .ddmenu.open{display:block}
-  .ddtheme{display:block;width:100%;text-align:left;background:none;border:0;color:var(--ink);font-size:13.5px;font-weight:700;padding:9px 10px;cursor:pointer;border-radius:6px}
+  .ddtheme{display:flex;align-items:center;gap:6px;width:100%;text-align:left;background:none;border:0;color:var(--ink);font-size:13.5px;font-weight:700;padding:9px 10px;cursor:pointer;border-radius:6px}
+  .ddcar{flex:none;width:14px;text-align:center;color:var(--dim);font-size:11px}
   .ddlist{display:block;width:100%;text-align:left;background:none;border:0;color:var(--ink);font-size:13.5px;padding:8px 10px 8px 24px;cursor:pointer;border-radius:6px}
   .ddtheme:hover,.ddlist:hover{background:var(--panel2)}
   .ddrow.cur{color:var(--green)}
@@ -556,15 +557,22 @@ function renderSide(){
   bk.className = 'bk'; bk.id = 'bkInfo';
   side.appendChild(bk);
 }
+const DDCLOSED = new Set();
 function renderSelect(){
   const menu = $('ddMenu'); menu.innerHTML = '';
   S.themes.forEach(th => {
+    const closed = DDCLOSED.has(th.id);
     const t = document.createElement('button');
     t.type = 'button';
     t.className = 'ddtheme' + (S.view.mode === 'theme' && S.view.themeId === th.id ? ' ddrow cur' : '');
-    t.textContent = th.name;
+    const car = document.createElement('span'); car.className = 'ddcar'; car.textContent = closed ? '▸' : '▾';
+    car.title = closed ? '開く' : '閉じる';
+    car.onclick = e => { e.stopPropagation(); if (closed) DDCLOSED.delete(th.id); else DDCLOSED.add(th.id); renderSelect(); };
+    t.appendChild(car);
+    t.appendChild(document.createTextNode(th.name));
     t.onclick = () => { closeDd(); setThemeView(th.id); };
     menu.appendChild(t);
+    if (closed) return;
     S.lists.filter(l => l.themeId === th.id).forEach(l => {
       const b = document.createElement('button');
       b.type = 'button';
