@@ -199,7 +199,7 @@
       <button class="dbtn" id="btnRepeat" title="リピート"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
       <button class="dbtn" id="btnShuffle" title="シャッフル"><svg viewBox="0 0 24 24"><path d="M10.6 9.5 12 8.1 8.9 5H4v2h4.1l2.5 2.5zm3.8 5L12 12.1l-1.4 1.4 2.4 2.4-1.6 1.6H4v2h8.1l3.2-3.2 2.6 2.6H22v-2h-2.6l-5-5zM22 5h-4.1l-1.9 1.9 1.4 1.4L19 6.7V9h3V5z" transform="scale(0.92)"/></svg></button>
       <button class="tbtn" id="btnPin" title="スクロールしても動画を上に残す">固定</button>
-      <div class="vol"><span>音量</span><input type="range" id="vol" min="0" max="100" value="80"></div>
+      <div class="vol"><button class="dbtn" id="btnMute" title="ミュート" style="width:32px;height:26px"><svg id="icoSndOn" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a3.5 3.5 0 0 0-2-3.15v6.3a3.5 3.5 0 0 0 2-3.15zm-2-7.6v2.1a5.5 5.5 0 0 1 0 11v2.1a7.5 7.5 0 0 0 0-15.2z"/></svg><svg id="icoSndOff" viewBox="0 0 24 24" style="display:none"><path d="M3 9v6h4l5 5V4L7 9H3zm14.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4-2.7-2.7z"/></svg></button><span>音量</span><input type="range" id="vol" min="0" max="100" value="80"></div>
       <button class="tbtn" id="btnBar" title="デッキだけの形にする">デッキ</button>
     </div>
     <div class="msg" id="msg"></div>
@@ -1154,6 +1154,7 @@ window.addEventListener('message', e => {
   if (d.event === 'onReady') {
     P.ready = true; clearTimeout(P.loadTimer); showMsg('');
     cmd('setVolume', [S.volume]);
+    if (S.muted) cmd('mute');
   }
   if (d.event === 'infoDelivery' && d.info) {
     if (typeof d.info.currentTime === 'number') P.time = d.info.currentTime;
@@ -1214,7 +1215,21 @@ $('seek').addEventListener('input', () => {
   if (P.dur > 0) { const to = $('seek').value / 1000 * P.dur; cmd('seekTo', [to, true]); P.time = to; updateLcd(); }
 });
 $('vol').value = S.volume;
-$('vol').addEventListener('input', () => { S.volume = Number($('vol').value); save(); cmd('setVolume', [S.volume]); });
+$('vol').addEventListener('input', () => {
+  S.volume = Number($('vol').value);
+  if (S.muted && S.volume > 0) { S.muted = false; cmd('unMute'); paintMute(); }
+  save(); cmd('setVolume', [S.volume]);
+});
+function paintMute(){
+  $('icoSndOn').style.display = S.muted ? 'none' : '';
+  $('icoSndOff').style.display = S.muted ? '' : 'none';
+  $('btnMute').classList.toggle('on', !!S.muted);
+}
+$('btnMute').onclick = () => {
+  S.muted = !S.muted; save();
+  if (S.muted) cmd('mute'); else { cmd('unMute'); cmd('setVolume', [S.volume]); }
+  paintMute();
+};
 function paintRepeat(){
   const b = $('btnRepeat');
   b.classList.toggle('on', S.repeat !== 'off');
@@ -1249,7 +1264,7 @@ function init(){
   /* validate view/play references after load or import */
   if (!viewList()) { const f = S.lists[0]; S.view.listId = f ? f.id : null; S.view.themeId = f ? f.themeId : (S.themes[0] ? S.themes[0].id : null); }
   if (S.play.listId && !playList()) { S.play.listId = null; S.play.trackId = null; }
-  paintRepeat(); paintShuffle(); paintPin();
+  paintRepeat(); paintShuffle(); paintPin(); paintMute();
   renderLibrary();
   const t = playTrackObj() || (() => { const l = playList() || viewList(); return l && tracksOf(l)[0] ? { listId: l.id, track: tracksOf(l)[0] } : null; })();
   if (t) {
