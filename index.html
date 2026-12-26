@@ -378,6 +378,11 @@
   body.maxstage .stagewrap::before{content:"";position:fixed;inset:0;background:#000;z-index:270}
   body.maxstage .stage{position:fixed;top:calc(48px + env(safe-area-inset-top));right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom);left:env(safe-area-inset-left);width:auto;height:auto;aspect-ratio:auto;border:0;border-radius:0;z-index:271}
   body.maxstage #btnExitMax{display:block;position:fixed;top:calc(4px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left));z-index:272;min-height:40px;padding:6px 20px;background:#fff;color:#101014;border:0;border-radius:999px;font-size:16px;font-weight:700}
+  /* 編集画面でも下のタブを出す */
+  @media (max-width:720px){
+    .morg{bottom:calc(61px + env(safe-area-inset-bottom))}
+    .morg .morgbar{padding-bottom:10px}
+  }
 </style>
 </head>
 <body>
@@ -484,7 +489,7 @@
   <div class="sheetbox">
     <div class="sheettitle" id="sheetTitle">URLを追加</div>
     <div class="addtarget"><span class="atlabel">追加先</span><button type="button" class="atbtn" data-addtarget="my">マイリスト</button><button type="button" class="atbtn" data-addtarget="cur">現在のリスト</button></div>
-    <input type="text" id="sheetInput" placeholder="YouTubeのURLを貼る">
+    <input type="text" id="sheetInput" placeholder="URLを貼る（YouTube以外は「リンク集」へ）">
     <div class="sheetrow">
       <button class="btn ghost" id="sheetPaste">貼り付け</button>
       <button class="btn ghost" id="sheetCancel">やめる</button>
@@ -1693,16 +1698,25 @@ if ($('plDelete')) $('plDelete').onclick = () => {
 };
 
 /* ================= add tracks ================= */
+/* 貼り付けた文の中から URL を取り出す（「題名 https://…」の形でもよい） */
+function pickUrl(text){
+  const s = (text || '').trim();
+  const m = s.match(/https?:\/\/[^\s　「」<>"]+/i);
+  if (m) return m[0];
+  return /^(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\/\S+$/i.test(s) ? 'https://' + s : '';
+}
+/* YouTube の URL（または ID だけ）のときに ID を返す。ほかのサイトは null */
 function parseVideoId(text){
   const s = (text || '').trim();
   if (/^[\w-]{11}$/.test(s)) return s;
   try {
-    const u = new URL(s);
-    if (u.hostname.includes('youtu.be')) return u.pathname.slice(1, 12);
+    const u = new URL(pickUrl(s));
+    const h = u.hostname.toLowerCase();
+    if (h === 'youtu.be') return u.pathname.slice(1, 12) || null;
+    if (!/(^|\.)youtube(-nocookie)?\.com$/.test(h)) return null;
     const v = u.searchParams.get('v'); if (v) return v.slice(0, 11);
-    const m = u.pathname.match(/\/(embed|shorts|live)\/([\w-]{11})/); if (m) return m[2];
-  } catch(e) {}
-  const m = s.match(/([\w-]{11})/); return m ? m[1] : null;
+    const m = u.pathname.match(/\/(embed|shorts|live)\/([\w-]{11})/); return m ? m[2] : null;
+  } catch(e) { return null; }
 }
 async function fetchMeta(vid){
   try {
@@ -1765,8 +1779,8 @@ async function addFromText(list, text){
     if (target.id !== list.id && S.view.mode !== 'theme' && !SUPPRESS_VIEW_JUMP) setView(target.id);
     return 'youtube';
   }
-  const s = (text || '').trim();
-  if (/^https?:\/\/\S+$/.test(s)) {
+  const s = pickUrl(text);
+  if (s) {
     const det = detectSite(s) || { type: 'link', site: 'LINK' };
     const target = linkListFor(list.themeId);
     if (!tracksAccessible(target)) return 'locked';
@@ -1869,9 +1883,10 @@ function openMOrg(){
     MORG.listId = (cur && tracksAccessible(cur)) ? cur.id : (S.lists.find(tracksAccessible) || {}).id || null;
   MORG.sel.clear(); MORG.mode = 'pick';
   $('mOrg').classList.add('open');
+  $('tabOrg').classList.add('on');
   renderMOrg();
 }
-function closeMOrg(){ $('mOrg').classList.remove('open'); $('mOrgMenu').classList.remove('open'); }
+function closeMOrg(){ $('mOrg').classList.remove('open'); $('mOrgMenu').classList.remove('open'); $('tabOrg').classList.remove('on'); }
 function fillMOrgMenu(){
   const menu = $('mOrgMenu'); menu.innerHTML = '';
   S.themes.forEach(th => {
@@ -1983,7 +1998,9 @@ function batchApply(dst){
   MORG.sel.clear(); MORG.mode = 'pick'; renderMOrg();
   showUndo(picked.length + '曲を「' + dispName(dst) + '」へ' + (mode === 'copy' ? 'コピー' : '移動') + 'しました', () => { restoreLib(snap); renderMOrg(); });
 }
-$('tabOrg').onclick = openMOrg;
+$('tabOrg').onclick = () => $('mOrg').classList.contains('open') ? closeMOrg() : openMOrg();
+/* 編集中にほかのタブを押したら、編集を閉じてからその操作をする */
+['tabAdd', 'tabSearch', 'tabStage'].forEach(id => $(id).addEventListener('click', () => { if ($('mOrg').classList.contains('open')) closeMOrg(); }, true));
 $('mOrgClose').onclick = closeMOrg;
 $('mOrgSelBtn').onclick = () => { fillMOrgMenu(); $('mOrgMenu').classList.toggle('open'); };
 $('mOrgManage').onclick = () => { const p = morgList(); if (p) manageListMenu(p, renderMOrg); };
