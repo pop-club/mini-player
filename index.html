@@ -506,7 +506,7 @@ $('menuCancel').onclick = closeMenu;
 $('menuPicker').addEventListener('click', e => { if (e.target === $('menuPicker')) closeMenu(); });
 function openThemeMenu(id){
   const th = themeById(id); if (!th) return;
-  const items = [{ label: 'テーマを通して再生', fn: () => playTheme(id) }, { label: '名前変更', fn: () => renameTheme(id) }];
+  const items = [{ label: '名前変更', fn: () => renameTheme(id) }];
   if (!th.system) items.push({ label: 'テーマを削除（再生リストは未分類へ）', danger: true, fn: () => deleteTheme(id) });
   openMenu(th.name, items);
 }
