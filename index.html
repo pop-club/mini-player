@@ -376,6 +376,13 @@ const themeById = id => S.themes.find(t => t.id === id) || null;
 const listById = id => S.lists.find(l => l.id === id) || null;
 const viewList = () => listById(S.view.listId);
 const playList = () => listById(S.play.listId);
+/* playlist numbers follow the tree order: themes top to bottom, lists within each theme */
+function listNumbers(){
+  const map = {};
+  let n = 0;
+  S.themes.forEach(th => { S.lists.filter(l => l.themeId === th.id).forEach(l => { map[l.id] = ++n; }); });
+  return map;
+}
 /* in theme view, additions land in one base list: the last-viewed list of the theme, else its first list */
 function themeBaseList(){
   const lists = S.lists.filter(l => l.themeId === S.view.themeId);
@@ -549,6 +556,7 @@ function setThemeView(themeId){
 }
 function renderSide(){
   const side = $('libside'); side.innerHTML = '';
+  const nums = listNumbers();
   S.themes.forEach(th => {
     const box = document.createElement('div');
     box.className = 'theme' + (S.view.mode === 'theme' && S.view.themeId === th.id ? ' viewing' : '');
@@ -568,7 +576,7 @@ function renderSide(){
     S.lists.filter(l => l.themeId === th.id).forEach(l => {
       const row = document.createElement('button');
       row.className = 'lrow' + (S.view.mode !== 'theme' && S.view.listId === l.id ? ' cur' : '');
-      const ln = document.createElement('span'); ln.className = 'ln'; ln.textContent = dispName(l);
+      const ln = document.createElement('span'); ln.className = 'ln'; ln.textContent = nums[l.id] + '. ' + dispName(l);
       row.appendChild(ln);
       if (S.play.listId === l.id) { const pb = document.createElement('span'); pb.className = 'pb'; pb.textContent = '▶再生中'; row.appendChild(pb); }
       const n = document.createElement('span'); n.className = 'n'; n.textContent = tracksAccessible(l) ? tracksOf(l).length : '🔒';
@@ -592,6 +600,7 @@ function renderSide(){
 const DDCLOSED = new Set();
 function renderSelect(){
   const menu = $('ddMenu'); menu.innerHTML = '';
+  const nums = listNumbers();
   S.themes.forEach(th => {
     const closed = DDCLOSED.has(th.id);
     const t = document.createElement('button');
@@ -614,7 +623,7 @@ function renderSelect(){
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'ddlist' + (S.view.mode !== 'theme' && S.view.listId === l.id ? ' ddrow cur' : '');
-      b.textContent = dispName(l) + '（' + (tracksAccessible(l) ? tracksOf(l).length : '🔒') + '）';
+      b.textContent = nums[l.id] + '. ' + dispName(l) + '（' + (tracksAccessible(l) ? tracksOf(l).length : '🔒') + '）';
       b.onclick = async () => { closeDd(); setView(l.id); if (l.locked && !UL.has(l.id)) await promptUnlock(l); };
       menu.appendChild(b);
     });
@@ -635,7 +644,7 @@ function renderSelect(){
     if (name && name.trim()) { const th = mkTheme(name.trim()); S.themes.push(th); save(); renderLibrary(); }
   });
   const p = viewList(); const th = themeById(S.view.themeId);
-  $('ddLabel').textContent = S.view.mode === 'theme' ? (th ? th.name : '—') : (p ? dispName(p) : '—');
+  $('ddLabel').textContent = S.view.mode === 'theme' ? (th ? th.name : '—') : (p ? nums[p.id] + '. ' + dispName(p) : '—');
 }
 function closeDd(){ $('ddMenu').classList.remove('open'); }
 $('ddBtn').onclick = e => { e.stopPropagation(); $('ddMenu').classList.toggle('open'); };
@@ -724,11 +733,12 @@ function renderThemeTracks(box){
   if (!th) { box.innerHTML = '<div class="empty">テーマがありません。</div>'; return; }
   const lists = S.lists.filter(l => l.themeId === th.id);
   if (!lists.length) { box.innerHTML = '<div class="empty">このテーマには再生リストがありません。</div>'; return; }
+  const nums = listNumbers();
   const base = themeBaseList();
   $('urlInput').placeholder = 'URLを貼る（「' + (base ? dispName(base) : '') + '」に追加）';
   lists.forEach(l => {
     const h = document.createElement('div'); h.className = 'grouphead';
-    h.textContent = dispName(l) + '（' + (tracksAccessible(l) ? tracksOf(l).length : '🔒') + '）' + (base && l.id === base.id ? ' ・ 追加先' : '');
+    h.textContent = nums[l.id] + '. ' + dispName(l) + '（' + (tracksAccessible(l) ? tracksOf(l).length : '🔒') + '）' + (base && l.id === base.id ? ' ・ 追加先' : '');
     h.title = '追加先にする';
     h.style.cursor = 'pointer';
     h.onclick = () => { S.view.listId = l.id; save(); renderLibrary(); };
@@ -1189,7 +1199,7 @@ function updatePbInfo(){
   let label;
   if (sc.type === 'theme') { const th = themeById(sc.themeId); label = (th ? th.name : '') + 'を通して'; }
   else if (sc.type === 'all') label = '全体';
-  else { const l = playList(); const th = l ? themeById(l.themeId) : null; label = (th ? th.name + '／' : '') + (l ? dispName(l) : ''); }
+  else { const l = playList(); const th = l ? themeById(l.themeId) : null; label = (th ? th.name + '／' : '') + (l ? listNumbers()[l.id] + '. ' + dispName(l) : ''); }
   $('pbInfo').textContent = '再生中：' + label + (i >= 0 ? ' ・ ' + (i + 1) + '/' + q.length : '');
 }
 function updatePlayIcon(){
