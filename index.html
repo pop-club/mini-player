@@ -109,6 +109,9 @@
   .ddmenu.open{display:block}
   .ddtheme{display:flex;align-items:center;gap:6px;width:100%;text-align:left;background:none;border:0;color:var(--ink);font-size:13.5px;font-weight:700;padding:9px 10px;cursor:pointer;border-radius:6px}
   .ddcar{flex:none;width:14px;text-align:center;color:var(--dim);font-size:11px}
+  .ddname{flex:1;min-width:0}
+  .ddadd{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);color:var(--dim);font-size:13.5px;padding:9px 10px;cursor:pointer;border-radius:0}
+  .ddadd:hover{background:var(--panel2);color:var(--ink)}
   .ddlist{display:block;width:100%;text-align:left;background:none;border:0;color:var(--ink);font-size:13.5px;padding:8px 10px 8px 24px;cursor:pointer;border-radius:6px}
   .ddtheme:hover,.ddlist:hover{background:var(--panel2)}
   .ddrow.cur{color:var(--green)}
@@ -193,11 +196,6 @@
           <button type="button" class="ddbtn" id="ddBtn"><span id="ddLabel">—</span><span class="ddcaret">▾</span></button>
           <div class="ddmenu" id="ddMenu"></div>
         </div>
-          <div class="sprow">
-            <button class="btn ghost small" id="spAddList">＋ リスト</button>
-            <button class="btn ghost small" id="spAddTheme">＋ テーマ</button>
-            <button class="btn ghost small" id="spThemeMenu">テーマ操作</button>
-          </div>
         </div>
         <div class="plhead">
           <div class="name" id="plTitle">—</div>
@@ -569,7 +567,12 @@ function renderSelect(){
     car.title = closed ? '開く' : '閉じる';
     car.onclick = e => { e.stopPropagation(); if (closed) DDCLOSED.delete(th.id); else DDCLOSED.add(th.id); renderSelect(); };
     t.appendChild(car);
-    t.appendChild(document.createTextNode(th.name));
+    const nm = document.createElement('span'); nm.className = 'ddname'; nm.textContent = th.name;
+    t.appendChild(nm);
+    const dots = document.createElement('span'); dots.className = 'ddcar'; dots.textContent = '⋯';
+    dots.title = 'テーマの操作';
+    dots.onclick = e => { e.stopPropagation(); closeDd(); openThemeMenu(th.id); };
+    t.appendChild(dots);
     t.onclick = () => { closeDd(); setThemeView(th.id); };
     menu.appendChild(t);
     if (closed) return;
@@ -581,6 +584,20 @@ function renderSelect(){
       b.onclick = async () => { closeDd(); setView(l.id); if (l.locked && !UL.has(l.id)) await promptUnlock(l); };
       menu.appendChild(b);
     });
+  });
+  const addRow = (label, fn) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'ddadd'; b.textContent = label;
+    b.onclick = () => { closeDd(); fn(); };
+    menu.appendChild(b);
+  };
+  addRow('＋ リスト', () => {
+    const tid = S.view.mode === 'theme' ? S.view.themeId : (viewList() ? viewList().themeId : (S.themes[0] ? S.themes[0].id : null));
+    addList(tid);
+  });
+  addRow('＋ テーマ', () => {
+    const name = prompt('テーマの名前');
+    if (name && name.trim()) { const th = mkTheme(name.trim()); S.themes.push(th); save(); renderLibrary(); }
   });
   const p = viewList(); const th = themeById(S.view.themeId);
   $('ddLabel').textContent = S.view.mode === 'theme' ? (th ? th.name : '—') : (p ? dispName(p) : '—');
@@ -733,16 +750,6 @@ function addList(themeId){
   const l = mkList(themeId, name.trim());
   S.lists.push(l); save(); setView(l.id);
 }
-/* smartphone / deck-mode library controls (the sidebar is hidden there) */
-$('spAddList').onclick = () => { const p = viewList(); addList(p ? p.themeId : (S.themes[0] ? S.themes[0].id : null)); };
-$('spAddTheme').onclick = () => {
-  const name = prompt('テーマの名前');
-  if (name && name.trim()) { const th = mkTheme(name.trim()); S.themes.push(th); save(); renderLibrary(); }
-};
-$('spThemeMenu').onclick = () => {
-  const tid = S.view.mode === 'theme' ? S.view.themeId : (viewList() ? viewList().themeId : null);
-  if (tid) openThemeMenu(tid);
-};
 function renameTheme(id){
   const th = themeById(id); if (!th) return;
   const name = prompt('テーマの名前', th.name);
