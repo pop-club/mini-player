@@ -239,6 +239,11 @@
       <button class="btn small" id="btnLinkOpen">開く</button>
       <button class="btn ghost small" id="btnLinkNext">次へ</button>
     </div>
+    <div class="clipbar" id="clipBar">
+      <span class="ct" id="clipText"></span>
+      <button class="btn small" id="clipAdd">＋ 追加</button>
+      <button class="iconbtn" id="clipClose">✕</button>
+    </div>
   </div>
   <section class="library">
     <div class="libhead">
@@ -264,11 +269,6 @@
             <button class="iconbtn" id="plRename">名前変更</button>
             <button class="iconbtn danger" id="plDelete">削除</button>
           </div>
-        </div>
-        <div class="clipbar" id="clipBar">
-          <span class="ct" id="clipText"></span>
-          <button class="btn small" id="clipAdd">＋ 追加</button>
-          <button class="iconbtn" id="clipClose">✕</button>
         </div>
         <div class="addrow">
           <input type="text" id="urlInput" placeholder="YouTubeのURLを貼る">
@@ -732,11 +732,16 @@ function renderOrgPane(el, v){
     box.innerHTML = '<div class="empty">再生リストがありません。</div>';
   }
   el.appendChild(box);
-  el.ondragover = e => { if (DRAG) { e.preventDefault(); el.classList.add('dragover'); } };
+  el.ondragover = e => { if (DRAG || (e.dataTransfer && [...e.dataTransfer.types].some(x => x === 'text/uri-list' || x === 'text/plain'))) { e.preventDefault(); el.classList.add('dragover'); } };
   el.ondragleave = () => el.classList.remove('dragover');
   el.ondrop = e => {
-    e.preventDefault(); el.classList.remove('dragover');
-    if (!DRAG) return;
+    e.preventDefault(); e.stopPropagation(); el.classList.remove('dragover');
+    if (!DRAG) {
+      const text = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
+      const dst = paneBase(v);
+      if (text && dst && tracksAccessible(dst)) { SUPPRESS_VIEW_JUMP = true; addFromText(dst, text).then(() => { SUPPRESS_VIEW_JUMP = false; renderOrg(); }); }
+      return;
+    }
     const srcL = listById(DRAG.listId); if (!srcL || !tracksAccessible(srcL)) return;
     const track = tracksOf(srcL).find(t => t.id === DRAG.trackId); if (!track) return;
     const dst = paneBase(v);
@@ -1230,7 +1235,7 @@ async function checkClipboard(){
     if (!text || text === clipOfferedFor) return;
     const vid = parseVideoId(text);
     if (!vid && !/^https?:\/\/\S+$/.test(text)) return;
-    const p = viewList();
+    const p = ORG ? paneBase(ORG.left) : viewList();
     if (!p) return;
     if (vid && tracksOf(p).some(t => t.videoId === vid)) return;
     if (!vid && S.lists.some(l => tracksOf(l).some(t => t.url === text))) return;
@@ -1247,9 +1252,12 @@ async function checkClipboard(){
   } catch(e) {}
 }
 $('clipAdd').onclick = async () => {
-  const p = S.view.mode === 'theme' ? themeBaseList() : viewList(); const text = clipText;
+  const text = clipText;
   $('clipBar').classList.remove('open'); clipText = null;
-  if (p && text) await addFromText(p, text);
+  if (!text) return;
+  if (ORG) { const p = paneBase(ORG.left); if (!p) return; SUPPRESS_VIEW_JUMP = true; await addFromText(p, text); SUPPRESS_VIEW_JUMP = false; return; }
+  const p = S.view.mode === 'theme' ? themeBaseList() : viewList();
+  if (p) await addFromText(p, text);
 };
 $('clipClose').onclick = () => { $('clipBar').classList.remove('open'); clipText = null; };
 window.addEventListener('focus', checkClipboard);
@@ -1257,6 +1265,7 @@ document.addEventListener('paste', async e => {
   const tag = (e.target && e.target.tagName) || '';
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
   const text = (e.clipboardData || window.clipboardData).getData('text');
+  if (ORG) { const p = paneBase(ORG.left); if (!p) return; SUPPRESS_VIEW_JUMP = true; const kind = await addFromText(p, text); SUPPRESS_VIEW_JUMP = false; if (kind) e.preventDefault(); return; }
   const p = viewList(); if (!p) return;
   const kind = await addFromText(p, text);
   if (kind) e.preventDefault();
@@ -1265,6 +1274,7 @@ document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', async e => {
   e.preventDefault();
   const text = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
+  if (ORG) { const p = paneBase(ORG.left); if (p) { SUPPRESS_VIEW_JUMP = true; await addFromText(p, text); SUPPRESS_VIEW_JUMP = false; } return; }
   const p = S.view.mode === 'theme' ? themeBaseList() : viewList(); if (!p) return;
   await addFromText(p, text);
 });
