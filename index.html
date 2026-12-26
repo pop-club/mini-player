@@ -388,6 +388,28 @@
     .morg{bottom:calc(61px + env(safe-area-inset-bottom))}
     .morg .morgbar{padding-bottom:10px}
   }
+  /* スクロール中に残す1行の小さなデッキ */
+  .minideck{display:none;position:fixed;left:0;right:0;z-index:35;align-items:center;gap:6px;padding:6px 8px;background:linear-gradient(180deg,#34343f,#22222b);border-bottom:2px solid #000;box-shadow:0 6px 14px rgba(0,0,0,.5)}
+  .minideck.on{display:flex}
+  .minideck .dbtn{flex:none}
+  .minideck input{flex:1;min-width:0;accent-color:var(--lcd);height:28px}
+  body.paused .minideck .i-pause,body:not(.paused) .minideck .i-play{display:none}
+  /* 曲の画像の再生・一時停止 */
+  .track .thumb{position:relative;flex:none;display:flex}
+  .track .tplay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+  .track .tplay::before{content:"\25B6\FE0E";width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:11px;line-height:26px;text-align:center}
+  .track.cur .tplay::before{width:32px;height:32px;line-height:32px;font-size:13px;background:rgba(0,0,0,.72);color:var(--accent)}
+  body:not(.paused) .track.cur .tplay::before{content:"\275A\275A";font-size:11px}
+  /* リストの ▶（そのリストを再生／一時停止） */
+  .lplay{flex:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;margin-right:8px;border-radius:50%;background:#101014;border:1px solid var(--line);color:var(--accent);cursor:pointer;vertical-align:middle}
+  .lplay::before{content:"\25B6\FE0E";font-size:12px}
+  body:not(.paused) .lplay.playing::before{content:"\275A\275A";font-size:10px}
+  .lrow .lplay{width:24px;height:24px;margin-right:2px}
+  .lrow .lplay::before{font-size:10px}
+  /* 編集などの画面を開いている間は、後ろのページを動かさない（スクロールが二重にならないように） */
+  html:has(.morg.open,.sharemodal.open,.picker.open,.scanmodal.open,.qrmodal.open,.sheet.open),
+  body:has(.morg.open,.sharemodal.open,.picker.open,.scanmodal.open,.qrmodal.open,.sheet.open){overflow:hidden !important}
+  .morgbody,.sharetree{overscroll-behavior:contain}
 </style>
 </head>
 <body>
@@ -563,6 +585,12 @@
     <div class="scanmsg" id="scanMsg"></div>
     <video id="scanVideo" playsinline muted autoplay></video>
     <div class="scanbtns"><button class="btn ghost" id="scanPhoto">写真から読む</button><button class="btn" id="scanClose">閉じる</button></div>
+  </div>
+<div class="minideck" id="miniDeck">
+    <button class="dbtn" id="miniPrev" title="前へ"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
+    <button class="dbtn" id="miniPlay" title="再生／一時停止"><svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
+    <button class="dbtn" id="miniNext" title="次へ"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5l10.5 7L4 19z"/></svg></button>
+    <input type="range" id="miniSeek" min="0" max="1000" value="0" aria-label="再生位置">
   </div>
 <input type="file" id="fileQr" accept="image/*" hidden>
 <input type="file" id="fileReceive" accept=".json,application/json" hidden>
@@ -1247,6 +1275,7 @@ function renderSide(){
       const row = document.createElement('button');
       row.className = 'lrow' + (S.view.mode !== 'theme' && S.view.listId === l.id ? ' cur' : '');
       const ln = document.createElement('span'); ln.className = 'ln'; ln.textContent = nums[l.id] + '. ' + dispName(l);
+      const pl = listPlayBtn(l); if (pl) row.appendChild(pl);
       row.appendChild(ln);
       if (S.play.listId === l.id) { const pb = document.createElement('span'); pb.className = 'pb'; pb.textContent = '▶再生中'; row.appendChild(pb); }
       const n = document.createElement('span'); n.className = 'n'; n.textContent = tracksAccessible(l) ? tracksOf(l).length : '🔒';
@@ -1259,6 +1288,22 @@ function renderSide(){
   const bk = document.createElement('div');
   bk.className = 'bk'; bk.id = 'bkInfo';
   side.appendChild(bk);
+}
+/* リストの ▶: そのリストを聴いている間は一時停止／再開、ほかのリストなら最初の曲から再生 */
+function listPlayBtn(l){
+  if (l.kind === 'links' || (tracksAccessible(l) && !tracksOf(l).some(t => t.type === 'youtube'))) return null;
+  const b = document.createElement('span');
+  b.className = 'lplay' + (S.play.listId === l.id ? ' playing' : ''); b.title = 'このリストを再生'; b.setAttribute('role', 'button');
+  b.onclick = async e => {
+    e.stopPropagation(); closeDd();
+    if (S.play.listId === l.id && NP.vid) { togglePlay(); return; }
+    setView(l.id);
+    if (l.locked && !UL.has(l.id)) await promptUnlock(l);
+    if (!tracksAccessible(l)) return;
+    const first = tracksOf(l).find(t => t.type === 'youtube');
+    if (first) playTrack(l.id, first.id, true);
+  };
+  return b;
 }
 const DDCLOSED = new Set();
 function renderSelect(){
@@ -1295,6 +1340,7 @@ function renderSelect(){
       b.textContent = nums[l.id] + '. ' + dispName(l) + '（' + (tracksAccessible(l) ? tracksOf(l).length : '🔒') + '）';
       if (S.play.listId === l.id) { const eq = document.createElement('span'); eq.className = 'eq'; eq.innerHTML = '<i></i><i></i><i></i><i></i>'; b.appendChild(eq); }
       b.onclick = async () => { closeDd(); setView(l.id); if (l.locked && !UL.has(l.id)) await promptUnlock(l); };
+      const pl = listPlayBtn(l); if (pl) b.insertBefore(pl, b.firstChild);
       menu.appendChild(b);
     });
   });
@@ -1317,6 +1363,12 @@ function buildTrackRow(l, t, i, onPlay, editable){
     img = document.createElement('img');
     img.src = 'https://i.ytimg.com/vi/' + t.videoId + '/hqdefault.jpg';
     img.alt = '';
+  }
+  let thumbBtn = null;
+  if (t.type === 'youtube' && !onPlay) {
+    const box = document.createElement('div'); box.className = 'thumb'; box.title = '再生／一時停止';
+    const mark = document.createElement('span'); mark.className = 'tplay';
+    box.appendChild(img); box.appendChild(mark); img = thumbBtn = box;
   }
   const meta = document.createElement('div'); meta.className = 'meta';
   const tt = document.createElement('div'); tt.className = 't'; tt.textContent = t.title;
@@ -1348,6 +1400,10 @@ function buildTrackRow(l, t, i, onPlay, editable){
       touchList(ll);
     });
   }));
+  if (thumbBtn) thumbBtn.onclick = e => {
+    if (S.play.listId !== l.id || S.play.trackId !== t.id) return;   // ほかの曲は行のクリックと同じ
+    e.stopPropagation(); togglePlay();
+  };
   row.appendChild(img); row.appendChild(meta); if (editable) row.appendChild(ops);
   row.draggable = !!editable;
   row.addEventListener('dragstart', e => {
@@ -1384,6 +1440,8 @@ function buildTrackRow(l, t, i, onPlay, editable){
   });
   row.onclick = () => {
     if (onPlay) { onPlay(); return; }
+    // 再生中・一時停止中の曲は、行を押しても最初に戻さない（画像で再生／一時停止）
+    if (t.type === 'youtube' && S.play.listId === l.id && S.play.trackId === t.id && (P.state === 1 || P.state === 2 || P.state === 3)) return;
     if (S.view.mode === 'theme') { S.play.scope = { type: 'theme', themeId: l.themeId }; setCurrent(l.id, t.id, true); }
     else playTrack(l.id, t.id, true);
     if (t.type !== 'youtube') openLink();
@@ -1860,6 +1918,7 @@ function paintStage(){
   document.body.classList.toggle('maxstage', sz === 'max');
   document.body.classList.toggle('bar', sz === 'none');
   $('tabStage').textContent = '映像：' + { normal: '通常', small: '小', max: '大', none: 'なし' }[sz];
+  requestAnimationFrame(() => { if (typeof paintMini === 'function') paintMini(); });
   if (typeof paintModeBtns === 'function') paintModeBtns();
 }
 function setStageSize(sz){
@@ -2262,7 +2321,27 @@ function togglePlay(){
   }
   if (P.state === 1) cmd('pauseVideo'); else if (NP.vid) cmd('playVideo');
 }
-function step(d){
+/* 曲が進んだら一覧を追いかける: 前の曲が一番上、今の曲が2段目 */
+let LAST_DRAG_AT = 0;
+['touchmove', 'wheel'].forEach(ev => window.addEventListener(ev, () => { LAST_DRAG_AT = Date.now(); }, { passive: true }));
+function followCur(){
+  const cur = document.querySelector('#tracks .track.cur');
+  if (!cur || !cur.getClientRects().length) return;            // 別のリストを表示中・全画面中は動かさない
+  let anchor = cur.previousElementSibling;
+  while (anchor && !(anchor.classList.contains('track') && anchor.getClientRects().length)) anchor = anchor.previousElementSibling;
+  anchor = anchor || cur;
+  let sc = cur.parentElement;                                  // 一覧の中だけがスクロールする画面（パソコンなど）
+  while (sc && sc !== document.body && !(sc.scrollHeight > sc.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+  if (sc && sc !== document.body) {
+    sc.scrollTo({ top: sc.scrollTop + anchor.getBoundingClientRect().top - sc.getBoundingClientRect().top - 4, behavior: 'smooth' });
+    return;
+  }
+  const wrap = document.querySelector('.stagewrap');
+  const stuck = getComputedStyle(wrap).position === 'sticky' ? wrap.offsetHeight : 0;
+  const mini = 46;                                             // 小さなデッキの高さ
+  window.scrollTo({ top: Math.max(0, window.scrollY + anchor.getBoundingClientRect().top - stuck - mini - 4), behavior: 'smooth' });
+}
+function step(d, auto){
   const q = playQueue(); if (!q.length) return;
   P.parked = false; renderLinkWait();
   const i = q.findIndex(x => x.track.id === S.play.trackId && x.listId === S.play.listId);
@@ -2276,6 +2355,7 @@ function step(d){
     if (j < 0) j = q.length - 1;
   }
   setCurrent(q[j].listId, q[j].track.id, true);
+  if (!auto || Date.now() - LAST_DRAG_AT > 4000) requestAnimationFrame(followCur);   // 自分で動かしている間は邪魔しない
 }
 function onEnded(){
   const ekey = S.play.trackId + '@' + (P.loadSeq || 0);
@@ -2286,7 +2366,7 @@ function onEnded(){
   const i = q.findIndex(x => x.track.id === S.play.trackId && x.listId === S.play.listId);
   if (i < 0) { setCurrent(q[0].listId, q[0].track.id, true); return; }
   if (S.repeat === 'off' && i >= q.length - 1 && !S.shuffle) { updatePlayIcon(); return; }
-  step(1);
+  step(1, true);
 }
 window.addEventListener('message', e => {
   let d; try { d = JSON.parse(e.data); } catch(err) { return; }
@@ -2335,6 +2415,7 @@ function updateLcd(){
   $('lcdTime').textContent = fmt(P.time) + ' / ' + fmt(P.dur);
   const sk = $('seek');
   if (document.activeElement !== sk) sk.value = P.dur > 0 ? Math.round(P.time / P.dur * 1000) : 0;
+  if (document.activeElement !== $('miniSeek')) $('miniSeek').value = sk.value;
 }
 function updatePbInfo(){
   $('btnYt').hidden = !NP.vid;
@@ -2358,6 +2439,20 @@ function updatePlayIcon(){
 $('btnPlay').onclick = togglePlay;
 $('btnNext').onclick = () => step(1);
 $('btnPrev').onclick = () => step(-1);
+$('miniPlay').onclick = togglePlay;
+$('miniNext').onclick = () => step(1);
+$('miniPrev').onclick = () => step(-1);
+$('miniSeek').addEventListener('input', () => { $('seek').value = $('miniSeek').value; $('seek').dispatchEvent(new Event('input')); });
+/* デッキが画面の外に出たら、動画の下に小さなデッキを出す */
+function paintMini(){
+  const stage = document.querySelector('.stagewrap').getBoundingClientRect();
+  const top = stage.height ? Math.max(0, stage.bottom) : 0;
+  const on = !document.body.classList.contains('maxstage') && window.scrollY > 0 && $('deck').getBoundingClientRect().bottom < top + 44;
+  $('miniDeck').classList.toggle('on', on);
+  if (on) $('miniDeck').style.top = top + 'px';
+}
+window.addEventListener('scroll', paintMini, { passive: true });
+window.addEventListener('resize', paintMini);
 $('seek').addEventListener('input', () => {
   if (P.dur > 0) { const to = $('seek').value / 1000 * P.dur; cmd('seekTo', [to, true]); P.time = to; updateLcd(); }
 });
