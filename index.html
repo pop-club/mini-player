@@ -585,12 +585,9 @@ function mkTheme(name, system){ return { id: uid(), name, system: !!system, crea
 
 function seedState(){
   const tWork = mkTheme('作業用'), tPriv = mkTheme('個人用'), tMisc = mkTheme('未分類', true);
-  const list = mkList(tWork.id, 'マイリスト', [
-    mkTrack('qNAQhjnXM2I', 'Testing the Xi Gundam | Mobile Suit Gundam: Hathaway - Sorcery of Nymph Circe', 'Zaxsefei'),
-    mkTrack('aqz-KE-bpKQ', 'Big Buck Bunny', 'Blender Foundation')
-  ]);
+  const list = mkList(tWork.id, 'マイリスト', []);
   return { version: 2, themes: [tWork, tPriv, tMisc], lists: [list],
-    view: { themeId: tWork.id, listId: list.id }, play: { listId: list.id, trackId: list.tracks[0].id, scope: { type: 'list' } },
+    view: { themeId: tWork.id, listId: list.id }, play: { listId: list.id, trackId: null, scope: { type: 'list' } },
     repeat: 'all', shuffle: false, volume: 80, settings: { pin: false, lastBackupAt: null } };
 }
 function migrateV1(old){
