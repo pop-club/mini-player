@@ -199,6 +199,10 @@
     .tabbtn:active{background:#26262f}
     .addrow{display:none}
     #libSearch{display:none}
+    .libmain .addtarget{display:none}
+    .libhead h2{display:none}
+    .libhead{margin-bottom:4px}
+    body.shrink .stage{aspect-ratio:auto;height:104px}
     .wrap{padding-bottom:76px}
   }
   .addrow input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:13.5px;background:#141419;color:var(--ink);min-width:0}
@@ -418,6 +422,7 @@
 <nav class="tabbar" id="tabbar">
   <button type="button" class="tabbtn" id="tabAdd">＋ URLを追加</button>
   <button type="button" class="tabbtn" id="tabSearch">検索</button>
+  <button type="button" class="tabbtn" id="tabStage">映像を小さく</button>
 </nav>
 
 <div class="picker" id="menuPicker">
@@ -1448,6 +1453,12 @@ $('sheetAdd').onclick = async () => {
 };
 $('sheetInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('sheetAdd').click(); });
 $('tabAdd').onclick = () => $('btnAddOpen').click();
+function paintStage(){
+  const sh = !!(S.settings && S.settings.shrink);
+  document.body.classList.toggle('shrink', sh);
+  $('tabStage').textContent = sh ? '映像を大きく' : '映像を小さく';
+}
+$('tabStage').onclick = () => { S.settings.shrink = !S.settings.shrink; save(); paintStage(); };
 $('tabSearch').onclick = () => {
   const row = $('searchRow');
   const willOpen = !row.classList.contains('open');
@@ -1795,7 +1806,7 @@ function init(){
   /* validate view/play references after load or import */
   if (!viewList()) { const f = S.lists[0]; S.view.listId = f ? f.id : null; S.view.themeId = f ? f.themeId : (S.themes[0] ? S.themes[0].id : null); }
   if (S.play.listId && !playList()) { S.play.listId = null; S.play.trackId = null; }
-  paintRepeat(); paintShuffle(); paintMute(); paintAddTarget();
+  paintRepeat(); paintShuffle(); paintMute(); paintAddTarget(); paintStage();
   renderLibrary();
   const t = playTrackObj() || (() => { const l = playList() || viewList(); return l && tracksOf(l)[0] ? { listId: l.id, track: tracksOf(l)[0] } : null; })();
   if (t) {
