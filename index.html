@@ -91,6 +91,8 @@
   .iconbtn.sm{padding:2px 5px;font-size:11.5px}
   .libselect{display:none;margin-bottom:10px}
   .libselect select{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font-size:14px;background:#141419;color:var(--ink)}
+  .sprow{display:none;gap:8px;margin-top:8px}
+  .sprow .btn{flex:1}
   .plhead{display:flex;align-items:center;gap:8px;margin:2px 0 6px}
   .plhead .name{font-size:15.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .plhead .sp{margin-left:auto;display:flex;gap:2px;flex:none}
@@ -118,6 +120,7 @@
     .libbody{grid-template-columns:minmax(0,1fr)}
     .libside{display:none}
     .libselect{display:block}
+    .sprow{display:flex}
   }
   /* bar mode: no video, deck + library stacked */
   body.bar .stagewrap{display:none}
@@ -125,6 +128,7 @@
   body.bar .libbody{grid-template-columns:minmax(0,1fr)}
   body.bar .libside{display:none}
   body.bar .libselect{display:block}
+  body.bar .sprow{display:flex}
 </style>
 </head>
 <body>
@@ -164,7 +168,13 @@
     <div class="libbody">
       <aside class="libside" id="libside"></aside>
       <div class="libmain">
-        <div class="libselect"><select id="listSelect"></select></div>
+        <div class="libselect"><select id="listSelect"></select>
+          <div class="sprow">
+            <button class="btn ghost small" id="spAddList">＋ リスト</button>
+            <button class="btn ghost small" id="spAddTheme">＋ テーマ</button>
+            <button class="btn ghost small" id="spThemeMenu">テーマ操作</button>
+          </div>
+        </div>
         <div class="plhead">
           <div class="name" id="plTitle">—</div>
           <div class="sp">
@@ -581,11 +591,19 @@ function moveTrack(i, d){
   touchList(p); save(); renderTracks();
 }
 function addList(themeId){
+  if (!themeId) return;
   const name = prompt('リストの名前');
   if (!name || !name.trim()) return;
   const l = mkList(themeId, name.trim());
   S.lists.push(l); save(); setView(l.id);
 }
+/* smartphone / deck-mode library controls (the sidebar is hidden there) */
+$('spAddList').onclick = () => { const p = viewList(); addList(p ? p.themeId : (S.themes[0] ? S.themes[0].id : null)); };
+$('spAddTheme').onclick = () => {
+  const name = prompt('テーマの名前');
+  if (name && name.trim()) { const th = mkTheme(name.trim()); S.themes.push(th); save(); renderLibrary(); }
+};
+$('spThemeMenu').onclick = () => { const p = viewList(); if (p) openThemeMenu(p.themeId); };
 function renameTheme(id){
   const th = themeById(id); if (!th) return;
   const name = prompt('テーマの名前', th.name);
