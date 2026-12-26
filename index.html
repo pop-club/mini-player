@@ -32,7 +32,7 @@
     .library{position:sticky;top:14px;max-height:calc(100vh - 28px);overflow:auto}
     .library .libbody{grid-template-columns:minmax(0,1fr)}
     .library .libside{display:none}
-    .library .libselect{display:block}
+    .library .libselect{display:flex;gap:8px;align-items:flex-start}
     .library .sprow{display:flex}
   }
   /* mid widths: the whole top row (deck + view) sticks while the library scrolls */
@@ -67,7 +67,9 @@
   .tbtn{background:linear-gradient(180deg,#4a4a58,#2e2e39);border:1px solid #101014;color:#e8e8ea;height:30px;padding:0 11px;border-radius:5px;font-size:12px;cursor:pointer;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
   .tbtn:hover{filter:brightness(1.15)}
   .tbtn.on{color:var(--lcd)}
-  .vol{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:11.5px;margin-left:auto}
+  .vol{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:11.5px}
+  .transport.t2 .vol{flex:0 1 300px}
+  .transport.t2 .vol input[type=range]{flex:1;width:auto}
   .vol input[type=range]{width:84px;accent-color:var(--lcd)}
   .msg{display:none;margin-top:8px;font-size:12.5px;color:var(--warn);line-height:1.6}
   .msg a{color:#ffd9a0}
@@ -150,7 +152,7 @@
   .iconbtn.danger:hover{color:var(--danger)}
   .iconbtn.sm{padding:2px 5px;font-size:11.5px}
   .libselect{display:none;margin-bottom:10px}
-  .listdd{position:relative}
+  .listdd{position:relative;flex:1;min-width:0}
   .ddbtn{width:100%;display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px;background:#141419;color:var(--ink);cursor:pointer}
   .ddmenu{display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;background:#141419;border:1px solid var(--line);border-radius:8px;max-height:52vh;overflow:auto;z-index:40;box-shadow:0 10px 28px rgba(0,0,0,.5);padding:4px}
   .ddmenu.open{display:block}
@@ -242,7 +244,7 @@
   @media (max-width:720px){
     .libbody{grid-template-columns:minmax(0,1fr)}
     .libside{display:none}
-    .libselect{display:block}
+    .libselect{display:flex;gap:8px;align-items:flex-start}
     .sprow{display:flex}
   }
   /* compact spacing when shrunk (narrow window or deck mode) */
@@ -288,7 +290,7 @@
   }
   body.bar .libbody{grid-template-columns:minmax(0,1fr)}
   body.bar .libside{display:none}
-  body.bar .libselect{display:block}
+  body.bar .libselect{display:flex;gap:8px;align-items:flex-start}
   body.bar .sprow{display:flex}
   /* stacked layouts: the screen is fixed, only the track list scrolls */
   @media (max-width:1199px){
@@ -320,7 +322,7 @@
       <button class="dbtn" id="btnPrev" title="前へ"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
       <button class="dbtn play" id="btnPlay" title="再生／一時停止"><svg id="icoPlay" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg id="icoPause" viewBox="0 0 24 24" style="display:none"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
       <button class="dbtn" id="btnNext" title="次へ"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
-      <button class="dbtn push" id="btnRepeat" title="リピート"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
+      <button class="dbtn" id="btnRepeat" title="リピート"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
       <button class="dbtn" id="btnShuffle" title="シャッフル"><svg viewBox="0 0 24 24"><path d="M10.6 9.5 12 8.1 8.9 5H4v2h4.1l2.5 2.5zm3.8 5L12 12.1l-1.4 1.4 2.4 2.4-1.6 1.6H4v2h8.1l3.2-3.2 2.6 2.6H22v-2h-2.6l-5-5zM22 5h-4.1l-1.9 1.9 1.4 1.4L19 6.7V9h3V5z" transform="scale(0.92)"/></svg></button>
     </div>
     <div class="transport t2">
