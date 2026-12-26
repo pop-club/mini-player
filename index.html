@@ -2337,7 +2337,6 @@ function showMsg(html){
   m.innerHTML = html; m.style.display = 'block';
 }
 function cmd(func, args){
-  if (typeof RESUME !== 'undefined') { if (func === 'pauseVideo') RESUME.appPaused = true; else if (func === 'playVideo') RESUME.appPaused = false; }
   try { frame.contentWindow.postMessage(JSON.stringify({ event:'command', func, args: args || [] }), '*'); } catch(e) {}
 }
 function startListening(){
@@ -2559,28 +2558,20 @@ function savePos(){
   try { localStorage.setItem(POS_KEY, JSON.stringify({ vid: NP.vid, t: P.time })); } catch(e) {}
 }
 window.addEventListener('pagehide', () => savePos());
-/* 別のアプリやホームに移って止まったら、戻ったときに続きから再生する（自分で止めたときは再開しない） */
-var RESUME = { playing: false, stoppedAt: 0, appPaused: false, want: false };
+/* 開いたとき・戻ったときは自動で再生しない。頭に戻っていた場合だけ、覚えた位置に合わせて止めておく */
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    // 端末が先に動画を止めてから「隠れた」が届くことがあるので、直前まで再生していれば対象にする
-    RESUME.want = !RESUME.appPaused && (RESUME.playing || Date.now() - RESUME.stoppedAt < 1500);
-    savePos();
-  } else if (RESUME.want) {
-    RESUME.want = false;
-    setTimeout(() => {
-      if (document.hidden || P.parked || !NP.vid || P.state === 1) return;
-      const at = readPos(NP.vid);
-      if (at > P.time + 5) { cmd('seekTo', [at, true]); P.time = at; }   // 頭に戻っていたら、覚えた位置へ
-      cmd('playVideo');
-    }, 400);
-  }
+  if (document.hidden) { savePos(); return; }
+  setTimeout(() => {
+    if (document.hidden || P.parked || !NP.vid || P.state === 1) return;
+    const at = readPos(NP.vid);
+    if (!(at > P.time + 5)) return;
+    // 一時停止中の移動は止まったまま。読み込み直された状態で移動すると再生が始まるので、開始位置を指定して読み直す
+    if (P.state === 2) { cmd('seekTo', [at, true]); P.time = at; updateLcd(); }
+    else loadVid(NP.vid, NP.title, { autoplay: false, start: at });
+  }, 400);
 });
 function updatePlayIcon(){
   const playing = P.state === 1 || P.state === 3;
-  if (playing && !RESUME.playing) RESUME.appPaused = false;
-  if (!playing && RESUME.playing) RESUME.stoppedAt = Date.now();
-  RESUME.playing = playing;
   syncWake();
   document.body.classList.toggle('paused', !playing);
   $('icoPlay').style.display = playing ? 'none' : '';
