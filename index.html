@@ -1742,7 +1742,9 @@ function paintStage(){
   const sz = stageSize();
   document.body.classList.toggle('shrink', sz === 'small');
   document.body.classList.toggle('maxstage', sz === 'max');
-  $('tabStage').textContent = '映像：' + { normal: '通常', small: '小', max: '大' }[sz];
+  document.body.classList.toggle('bar', sz === 'none');
+  $('tabStage').textContent = '映像：' + { normal: '通常', small: '小', max: '大', none: 'なし' }[sz];
+  if (typeof paintModeBtns === 'function') paintModeBtns();
 }
 function setStageSize(sz){
   S.settings.stageSize = sz; save(); paintStage();
@@ -1761,6 +1763,7 @@ $('tabStage').onclick = () => {
     { label: mark('normal') + '通常', fn: () => setStageSize('normal') },
     { label: mark('small') + '小（リストを広げる）', fn: () => setStageSize('small') },
     { label: mark('max') + '大（全画面）', fn: () => setStageSize('max') },
+    { label: mark('none') + 'なし（デッキだけ）', fn: () => setStageSize('none') },
   ]);
 };
 document.addEventListener('fullscreenchange', () => {
@@ -2249,8 +2252,8 @@ $('btnShuffle').onclick = () => { S.shuffle = !S.shuffle; save(); paintShuffle()
 function paintModeBtns(){
   $('btnBar').textContent = document.body.classList.contains('bar') ? '戻す' : 'デッキ';
 }
-$('btnBar').onclick = () => { document.body.classList.toggle('bar'); paintModeBtns(); };
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { document.body.classList.remove('bar'); paintModeBtns(); } });
+$('btnBar').onclick = () => { setStageSize(document.body.classList.contains('bar') ? 'normal' : 'none'); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('bar')) setStageSize('normal'); });
 
 /* ================= init ================= */
 function init(){
