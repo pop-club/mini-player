@@ -2472,7 +2472,7 @@ window.addEventListener('message', e => {
     if (S.muted) cmd('mute');
   }
   if (d.event === 'infoDelivery' && d.info) {
-    if (typeof d.info.currentTime === 'number') P.time = d.info.currentTime;
+    if (typeof d.info.currentTime === 'number') { P.time = d.info.currentTime; if (P.state === 1 && Math.abs(P.time - (P.savedAt || 0)) >= 2) { P.savedAt = P.time; savePos(); } }
     if (typeof d.info.duration === 'number' && d.info.duration > 0) P.dur = d.info.duration;
     if (typeof d.info.playerState === 'number') {
       const prev = P.state;
@@ -2539,15 +2539,32 @@ async function syncWake(){
   WAKE_ASKING = false;
 }
 document.addEventListener('visibilitychange', () => syncWake());
+/* 再生位置を覚える。iPhone が裏でアプリを閉じても、開き直したら続きから始められるように */
+const POS_KEY = 'miniplayer.pos';
+function readPos(vid){
+  try { const p = JSON.parse(localStorage.getItem(POS_KEY)); return p && p.vid === vid && p.t > 0 ? Math.floor(p.t) : 0; } catch(e) { return 0; }
+}
+function savePos(){
+  if (P.parked || !NP.vid || (P.state !== 1 && P.state !== 2) || !(P.time >= 1)) return;   // 読み込み中の 0 で上書きしない
+  if (P.dur > 0 && P.time > P.dur - 3) return;
+  try { localStorage.setItem(POS_KEY, JSON.stringify({ vid: NP.vid, t: P.time })); } catch(e) {}
+}
+window.addEventListener('pagehide', () => savePos());
 /* 別のアプリやホームに移って止まったら、戻ったときに続きから再生する（自分で止めたときは再開しない） */
 var RESUME = { playing: false, stoppedAt: 0, appPaused: false, want: false };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     // 端末が先に動画を止めてから「隠れた」が届くことがあるので、直前まで再生していれば対象にする
     RESUME.want = !RESUME.appPaused && (RESUME.playing || Date.now() - RESUME.stoppedAt < 1500);
+    savePos();
   } else if (RESUME.want) {
     RESUME.want = false;
-    setTimeout(() => { if (!document.hidden && !P.parked && NP.vid && P.state !== 1) cmd('playVideo'); }, 400);
+    setTimeout(() => {
+      if (document.hidden || P.parked || !NP.vid || P.state === 1) return;
+      const at = readPos(NP.vid);
+      if (at > P.time + 5) { cmd('seekTo', [at, true]); P.time = at; }   // 頭に戻っていたら、覚えた位置へ
+      cmd('playVideo');
+    }, 400);
   }
 });
 function updatePlayIcon(){
@@ -2650,7 +2667,7 @@ function init(){
     const list = t.track ? listById(t.listId) : playList();
     if (list) { S.play.listId = list.id; S.play.trackId = track.id; }
     if (track.type !== 'youtube' && list) parkLink(list, track);
-    else loadVid(track.videoId, track.title, { autoplay: false });
+    else loadVid(track.videoId, track.title, { autoplay: false, start: readPos(track.videoId) });
     save();
   }
   renderLinkWait();
