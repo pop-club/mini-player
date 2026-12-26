@@ -197,7 +197,10 @@
   .searchrow input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:16px;background:#141419;color:var(--ink);min-width:0}
   .tabbtn.on{background:var(--accent);border-color:var(--accent);color:#08130a}
   @media (max-width:720px){
-    .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:250;background:#141419;border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:8px}
+    .tabbar{display:flex;flex-direction:column;position:fixed;left:0;right:0;bottom:0;z-index:250;background:#141419;border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:6px}
+    .tabrow{display:flex;gap:8px}
+    .tabbar .listdd .ddmenu{top:auto;bottom:calc(100% + 6px)}
+    .libselect{display:none}
     .tabbtn{flex:1;min-height:48px;border:1px solid var(--line);border-radius:10px;background:#1d1d24;color:var(--ink);font-size:14.5px;font-weight:700;cursor:pointer}
     .tabbtn:active{background:#26262f}
     .addrow{display:none}
@@ -210,7 +213,7 @@
     body.maxstage .toprow{flex:1;min-height:0}
     body.maxstage .stagewrap{flex:1;min-height:0}
     body.maxstage .stage{aspect-ratio:auto;height:100%}
-    .wrap{padding-bottom:76px}
+    .wrap{padding-bottom:132px}
   }
   .addrow input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:13.5px;background:#141419;color:var(--ink);min-width:0}
   .err{display:none;color:var(--danger);font-size:12.5px;margin:2px 0 8px}
@@ -427,9 +430,11 @@
   </div>
 </div>
 <nav class="tabbar" id="tabbar">
+  <div class="tabrow">
   <button type="button" class="tabbtn" id="tabAdd">＋ URLを追加</button>
   <button type="button" class="tabbtn" id="tabSearch">検索</button>
   <button type="button" class="tabbtn" id="tabStage">映像を小さく</button>
+  </div>
 </nav>
 
 <div class="picker" id="menuPicker">
@@ -1840,6 +1845,21 @@ function init(){
   if (!viewList()) { const f = S.lists[0]; S.view.listId = f ? f.id : null; S.view.themeId = f ? f.themeId : (S.themes[0] ? S.themes[0].id : null); }
   if (S.play.listId && !playList()) { S.play.listId = null; S.play.trackId = null; }
   paintRepeat(); paintShuffle(); paintMute(); paintAddTarget(); paintStage();
+const mqMobile = window.matchMedia('(max-width: 720px)');
+function placeListDd(){
+  const dd = document.querySelector('.listdd');
+  const menu = $('btnLibMenu');
+  if (mqMobile.matches) {
+    $('tabbar').prepend(dd);
+    document.querySelector('.tabrow').appendChild(menu);
+  } else {
+    const sel = document.querySelector('.libselect');
+    sel.prepend(dd);
+    dd.after(menu);
+  }
+}
+if (mqMobile.addEventListener) mqMobile.addEventListener('change', placeListDd);
+placeListDd();
   renderLibrary();
   const t = playTrackObj() || (() => { const l = playList() || viewList(); return l && tracksOf(l)[0] ? { listId: l.id, track: tracksOf(l)[0] } : null; })();
   if (t) {
