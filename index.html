@@ -42,10 +42,9 @@
     body:not(.org):not(.bar) .toprow{position:sticky;top:8px;z-index:40;background:var(--bg)}
     body.org .stagewrap{max-width:220px;margin-left:0}
   }
-  @media (max-width:640px){.wrap{padding:8px;gap:10px}}
+  @media (max-width:640px){.wrap{padding:8px 8px 6px;gap:6px}}
   .stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;border:1px solid #000;box-shadow:0 4px 18px rgba(0,0,0,.45)}
   .stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-  body.pin .stagewrap{position:sticky;top:8px;z-index:5}
   /* Winamp-style deck */
   .deck{background:linear-gradient(180deg,#34343f,#22222b);border:1px solid #000;border-radius:10px;padding:10px 12px 12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 4px 14px rgba(0,0,0,.4)}
   .lcd{display:flex;flex-direction:column;align-items:stretch;gap:1px;background:#000;border:1px solid #000;border-radius:4px;box-shadow:inset 0 0 0 1px #2c2c33,inset 0 2px 8px rgba(0,0,0,.9);color:var(--lcd);font-family:"Courier New",ui-monospace,monospace;padding:7px 10px}
@@ -122,6 +121,7 @@
   /* library */
   .library{background:var(--panel);border:1px solid #000;border-radius:10px;padding:14px}
   .libhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  #libSearch{flex:1;min-width:90px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:13.5px;background:#141419;color:var(--ink)}
   .libhead h2{font-size:12px;color:var(--dim);font-weight:600;margin:0;letter-spacing:.08em}
   .libhead .bk{font-size:12px;color:var(--dim)}
   .libhead .bk.warn{color:var(--warn)}
@@ -175,6 +175,14 @@
   .clipbar.open{display:flex}
   .clipbar .ct{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
   .addrow{display:flex;gap:8px;margin:8px 0 6px}
+  #btnAddOpen{display:none;width:100%}
+  .sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:300}
+  .sheet.open{display:flex}
+  .sheetbox{background:#1b1b21;border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;padding:14px;width:100%;max-width:560px}
+  .sheettitle{font-weight:700;margin-bottom:10px}
+  .sheetbox input{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;font-size:16px;background:#141419;color:var(--ink)}
+  .sheetrow{display:flex;gap:8px;margin-top:10px;align-items:center}
+  .sheetrow #sheetAdd{margin-left:auto}
   .addrow input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:13.5px;background:#141419;color:var(--ink);min-width:0}
   .err{display:none;color:var(--danger);font-size:12.5px;margin:2px 0 8px}
   .tracks{display:flex;flex-direction:column;gap:6px;margin-top:10px}
@@ -182,6 +190,8 @@
   .track:hover{background:var(--panel2)}
   .track.cur{background:rgba(57,255,106,.10);border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
   .track.cur .t{color:var(--accent)}
+  .track.dropbefore{box-shadow:0 -2px 0 var(--accent)}
+  .track.dropafter{box-shadow:0 2px 0 var(--accent)}
   .track.cur .t{display:flex;align-items:center;gap:8px}
   .eq{display:inline-flex;align-items:flex-end;gap:2px;height:13px;flex:none}
   .eq i{width:3px;background:var(--accent);border-radius:1px;transform-origin:bottom;animation:eqb .9s ease-in-out infinite}
@@ -211,21 +221,25 @@
   /* compact spacing when shrunk (narrow window or deck mode) */
   @media (max-width:720px){
     .deck{padding:8px}
-    .lcd{padding:5px 8px;gap:8px}
+    .lcd{padding:5px 8px;gap:2px}
     .lcd .t{font-size:12.5px}
     .lcd .time{font-size:12px}
     .seek{margin:5px 0 1px}
-    .transport{gap:5px;margin-top:6px}
+    .transport{gap:5px;margin-top:4px}
     .tbtn{padding:6px 9px;font-size:13px}
     .tbtn.wide{padding:6px 9px;font-size:11.5px}
     .volrow{margin-top:6px;gap:8px}
-    .library{padding:10px}
-    .libhead{margin-bottom:8px}
-    .plhead{margin:6px 0 3px}
-    .addrow{margin:5px 0 3px}
+    .library{padding:8px}
+    .libhead{margin-bottom:6px}
+    .plhead{margin:4px 0 2px}
+    .addrow{margin:4px 0 2px}
     .addrow input{padding:8px 10px}
     .track{gap:8px;padding:5px}
     .grouphead{margin:10px 0 4px}
+    .seekrow{margin-top:5px}
+    .ddbtn{padding:8px 10px}
+    .addrow #urlInput, .addrow #btnAdd{display:none}
+    #btnAddOpen{display:block}
   }
   @media (max-width:720px){ .plhead .name{display:none} }
   body.bar .plhead .name{display:none}
@@ -282,7 +296,6 @@
       <button class="dbtn" id="btnNext" title="次へ"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
       <button class="dbtn" id="btnRepeat" title="リピート"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
       <button class="dbtn" id="btnShuffle" title="シャッフル"><svg viewBox="0 0 24 24"><path d="M10.6 9.5 12 8.1 8.9 5H4v2h4.1l2.5 2.5zm3.8 5L12 12.1l-1.4 1.4 2.4 2.4-1.6 1.6H4v2h8.1l3.2-3.2 2.6 2.6H22v-2h-2.6l-5-5zM22 5h-4.1l-1.9 1.9 1.4 1.4L19 6.7V9h3V5z" transform="scale(0.92)"/></svg></button>
-      <button class="tbtn" id="btnPin" title="スクロールしても動画を上に残す">固定</button>
       <div class="vol"><button class="dbtn" id="btnMute" title="ミュート" style="width:32px;height:26px"><svg id="icoSndOn" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a3.5 3.5 0 0 0-2-3.15v6.3a3.5 3.5 0 0 0 2-3.15zm-2-7.6v2.1a5.5 5.5 0 0 1 0 11v2.1a7.5 7.5 0 0 0 0-15.2z"/></svg><svg id="icoSndOff" viewBox="0 0 24 24" style="display:none"><path d="M3 9v6h4l5 5V4L7 9H3zm14.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4-2.7-2.7z"/></svg></button><span>音量</span><input type="range" id="vol" min="0" max="100" value="80"></div>
       <button class="tbtn" id="btnRate" title="再生速度">1x</button>
       <button class="tbtn" id="btnSleep" title="スリープタイマー">タイマー</button>
@@ -299,6 +312,7 @@
   <section class="library">
     <div class="libhead">
       <h2>ライブラリ</h2>
+      <input type="text" id="libSearch" placeholder="曲を検索">
       <div class="sp">
         <button class="btn small" id="btnOrg">整理</button>
         <button class="btn ghost small" id="btnLibMenu">⋯</button>
@@ -329,9 +343,11 @@
         <div class="addrow">
           <input type="text" id="urlInput" placeholder="YouTubeのURLを貼る">
           <button class="btn" id="btnAdd">＋ 追加</button>
+          <button class="btn" id="btnAddOpen">＋ URLを追加</button>
         </div>
         <div class="err" id="addErr"></div>
         <div class="tracks" id="tracks"></div>
+        <div class="err" id="searchEmpty">見つかりませんでした</div>
       </div>
     </div>
   </section>
@@ -1043,6 +1059,29 @@ function buildTrackRow(l, t, i, onPlay){
     if (!ORG) showDropPanel();
   });
   row.addEventListener('dragend', () => { DRAG = null; row.classList.remove('dragging'); hideDropPanel(); });
+  row.addEventListener('dragover', e => {
+    if (!DRAG || DRAG.listId !== l.id || DRAG.trackId === t.id) return;
+    e.preventDefault(); e.stopPropagation();
+    const r = row.getBoundingClientRect();
+    const after = (e.clientY - r.top) > r.height / 2;
+    row.classList.toggle('dropafter', after);
+    row.classList.toggle('dropbefore', !after);
+  });
+  row.addEventListener('dragleave', () => row.classList.remove('dropafter', 'dropbefore'));
+  row.addEventListener('drop', e => {
+    if (!DRAG || DRAG.listId !== l.id || DRAG.trackId === t.id) return;
+    e.preventDefault(); e.stopPropagation();
+    const arr = tracksOf(l);
+    const from = arr.findIndex(x => x.id === DRAG.trackId);
+    if (from < 0) return;
+    const r = row.getBoundingClientRect();
+    let to = (e.clientY - r.top) > r.height / 2 ? i + 1 : i;
+    const mv = arr.splice(from, 1)[0];
+    if (from < to) to--;
+    arr.splice(to, 0, mv);
+    row.classList.remove('dropafter', 'dropbefore');
+    touchList(l); save(); renderLibrary();
+  });
   row.onclick = () => {
     if (onPlay) { onPlay(); return; }
     if (S.view.mode === 'theme') { S.play.scope = { type: 'theme', themeId: l.themeId }; setCurrent(l.id, t.id, true); }
@@ -1058,6 +1097,28 @@ function paintPlhead(mode, p){
   $('plDelete').style.display = themeMode ? 'none' : '';
   if (!themeMode) paintLockBtn(p);
 }
+let SEARCHQ = '';
+function applySearch(){
+  const box = $('tracks'); if (!box) return;
+  const q = SEARCHQ;
+  let lastHead = null, headHas = false, visible = 0, anyTrack = false;
+  [...box.children].forEach(ch => {
+    if (ch.classList.contains('grouphead')) {
+      if (lastHead) lastHead.style.display = headHas ? '' : 'none';
+      lastHead = ch; headHas = false; return;
+    }
+    if (ch.classList.contains('track')) {
+      anyTrack = true;
+      const hit = !q || ch.textContent.toLowerCase().includes(q);
+      ch.style.display = hit ? '' : 'none';
+      if (hit) { headHas = true; visible++; }
+    }
+  });
+  if (lastHead) lastHead.style.display = headHas ? '' : 'none';
+  const se = $('searchEmpty');
+  if (se) se.style.display = (q && anyTrack && visible === 0) ? 'block' : 'none';
+}
+$('libSearch').addEventListener('input', () => { SEARCHQ = $('libSearch').value.trim().toLowerCase(); applySearch(); });
 function renderTracks(){
   const box = $('tracks'); box.innerHTML = '';
   if (S.view.mode === 'theme') { renderThemeTracks(box); return; }
@@ -1125,7 +1186,7 @@ function renderBackup(){
   el.textContent = '最終バックアップ：' + (days <= 0 ? '今日' : days + '日前');
   el.className = 'bk' + (days >= 7 && total ? ' warn' : '');
 }
-function renderLibrary(){ renderSide(); renderSelect(); renderTracks(); renderBackup(); if (typeof renderLinkWait === 'function') renderLinkWait(); if (ORG) renderOrg(); }
+function renderLibrary(){ renderSide(); renderSelect(); renderTracks(); applySearch(); renderBackup(); if (typeof renderLinkWait === 'function') renderLinkWait(); if (ORG) renderOrg(); }
 function moveTrackIn(l, i, d){
   const tr = tracksOf(l);
   const j = i + d; if (j < 0 || j >= tr.length) return;
@@ -1290,6 +1351,33 @@ $('btnAdd').onclick = async () => {
   $('urlInput').value = '';
 };
 $('urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnAdd').click(); });
+
+/* narrow screens: add via a bottom sheet instead of the small inline field */
+function sheetTarget(){ return S.view.mode === 'theme' ? themeBaseList() : viewList(); }
+$('btnAddOpen').onclick = () => {
+  const p = sheetTarget();
+  $('sheetTitle').textContent = 'URLを追加' + (p ? '（「' + dispName(p) + '」へ）' : '');
+  $('sheetErr').style.display = 'none';
+  $('addSheet').classList.add('open');
+  setTimeout(() => $('sheetInput').focus(), 60);
+};
+$('sheetCancel').onclick = () => $('addSheet').classList.remove('open');
+$('addSheet').addEventListener('click', e => { if (e.target === $('addSheet')) $('addSheet').classList.remove('open'); });
+$('sheetPaste').onclick = async () => {
+  try { const t = await navigator.clipboard.readText(); if (t) $('sheetInput').value = t.trim(); } catch(e) {}
+  $('sheetInput').focus();
+};
+$('sheetAdd').onclick = async () => {
+  const p = sheetTarget();
+  const err = $('sheetErr');
+  if (!p) { err.textContent = '先に再生リストを作ってください。'; err.style.display = 'block'; return; }
+  const kind = await addFromText(p, $('sheetInput').value);
+  if (!kind) { err.textContent = 'URLとして読み取れませんでした。YouTubeのURLか、サイトのURLを貼ってください。'; err.style.display = 'block'; return; }
+  if (kind === 'locked') { err.textContent = 'リンク集がロック中です。先にロックを外してください。'; err.style.display = 'block'; return; }
+  $('sheetInput').value = '';
+  $('addSheet').classList.remove('open');
+};
+$('sheetInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('sheetAdd').click(); });
 
 /* clipboard shortcut: if the clipboard holds a YouTube URL, offer one-tap add */
 let clipText = null, clipOfferedFor = null;
@@ -1613,12 +1701,6 @@ $('btnShuffle').onclick = () => { S.shuffle = !S.shuffle; save(); paintShuffle()
 /* skip links on auto-advance */
 
 
-/* pin (scroll lock for the video) */
-function paintPin(){
-  $('btnPin').classList.toggle('on', !!S.settings.pin);
-  document.body.classList.toggle('pin', !!S.settings.pin);
-}
-$('btnPin').onclick = () => { S.settings.pin = !S.settings.pin; save(); paintPin(); };
 
 /* bar mode */
 function paintModeBtns(){
@@ -1733,5 +1815,17 @@ paintSleep();
 init();
 
 </script>
+<div class="sheet" id="addSheet">
+  <div class="sheetbox">
+    <div class="sheettitle" id="sheetTitle">URLを追加</div>
+    <input type="text" id="sheetInput" placeholder="YouTubeのURLを貼る">
+    <div class="sheetrow">
+      <button class="btn ghost" id="sheetPaste">貼り付け</button>
+      <button class="btn ghost" id="sheetCancel">やめる</button>
+      <button class="btn" id="sheetAdd">＋ 追加</button>
+    </div>
+    <div class="err" id="sheetErr"></div>
+  </div>
+</div>
 </body>
 </html>
