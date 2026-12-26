@@ -111,6 +111,8 @@
   .ddcar{flex:none;width:20px;text-align:center;color:var(--dim);font-size:15px}
   .ddcaret{font-size:17px;color:var(--dim)}
   .ddname{flex:1;min-width:0}
+  .ddaddlist{color:var(--dim)}
+  .ddaddlist:hover{color:var(--ink)}
   .ddadd{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);color:var(--dim);font-size:13.5px;padding:9px 10px;cursor:pointer;border-radius:0}
   .ddadd:hover{background:var(--panel2);color:var(--ink)}
   .ddlist{display:block;width:100%;text-align:left;background:none;border:0;color:var(--ink);font-size:13.5px;padding:8px 10px 8px 24px;cursor:pointer;border-radius:6px}
@@ -229,7 +231,7 @@
 </div>
 <div class="picker" id="movePicker">
   <div class="pickerbox">
-    <div class="pickertitle">移動先のリスト</div>
+    <div class="pickertitle">移動先の再生リスト</div>
     <div id="moveList"></div>
     <button class="btn ghost small" id="moveCancel">やめる</button>
   </div>
@@ -338,7 +340,7 @@ function loadState(){
 function saveState(s){
   try {
     const str = JSON.stringify(s);
-    if (str.length > 4000000 && typeof showMsg === 'function') showMsg('保存データが大きくなっています（' + Math.round(str.length / 1024) + 'KB）。古いリストの書き出しと整理をおすすめします。');
+    if (str.length > 4000000 && typeof showMsg === 'function') showMsg('保存データが大きくなっています（' + Math.round(str.length / 1024) + 'KB）。古い再生リストの書き出しと整理をおすすめします。');
     localStorage.setItem(LS_KEY, str);
   } catch(e) { if (typeof showMsg === 'function') showMsg('保存できませんでした。ブラウザの保存容量がいっぱいの可能性があります。'); }
 }
@@ -463,7 +465,7 @@ function openMovePicker(srcList, track){
   const compatible = l => tracksAccessible(l) && l.id !== srcList.id &&
     (track.type === 'youtube' ? l.kind !== 'links' : l.kind === 'links');
   const cands = S.lists.filter(compatible);
-  if (!cands.length) { alert('移動できるリストがありません。'); return; }
+  if (!cands.length) { alert('移動できる再生リストがありません。'); return; }
   const box = $('moveList'); box.innerHTML = '';
   cands.forEach(l => {
     const th = themeById(l.themeId);
@@ -505,7 +507,7 @@ $('menuPicker').addEventListener('click', e => { if (e.target === $('menuPicker'
 function openThemeMenu(id){
   const th = themeById(id); if (!th) return;
   const items = [{ label: 'テーマを通して再生', fn: () => playTheme(id) }, { label: '名前変更', fn: () => renameTheme(id) }];
-  if (!th.system) items.push({ label: 'テーマを削除（リストは未分類へ）', danger: true, fn: () => deleteTheme(id) });
+  if (!th.system) items.push({ label: 'テーマを削除（再生リストは未分類へ）', danger: true, fn: () => deleteTheme(id) });
   openMenu(th.name, items);
 }
 
@@ -535,7 +537,7 @@ function renderSide(){
       b.onclick = e => { e.stopPropagation(); fn(); }; return b;
     };
     head.appendChild(mk('▶', 'このテーマを通して再生', () => playTheme(th.id)));
-    head.appendChild(mk('＋', 'このテーマにリストを追加', () => addList(th.id)));
+    head.appendChild(mk('＋', 'このテーマに再生リストを追加', () => addList(th.id)));
     head.appendChild(mk('⋯', 'テーマの操作', () => openThemeMenu(th.id)));
     box.appendChild(head);
     S.lists.filter(l => l.themeId === th.id).forEach(l => {
@@ -591,6 +593,11 @@ function renderSelect(){
       b.onclick = async () => { closeDd(); setView(l.id); if (l.locked && !UL.has(l.id)) await promptUnlock(l); };
       menu.appendChild(b);
     });
+    const add = document.createElement('button');
+    add.type = 'button'; add.className = 'ddlist ddaddlist';
+    add.textContent = '＋ 再生リストを追加';
+    add.onclick = () => { closeDd(); addList(th.id); };
+    menu.appendChild(add);
   });
   const addRow = (label, fn) => {
     const b = document.createElement('button');
@@ -598,10 +605,6 @@ function renderSelect(){
     b.onclick = () => { closeDd(); fn(); };
     menu.appendChild(b);
   };
-  addRow('＋ リスト', () => {
-    const tid = S.view.mode === 'theme' ? S.view.themeId : (viewList() ? viewList().themeId : (S.themes[0] ? S.themes[0].id : null));
-    addList(tid);
-  });
   addRow('＋ テーマ', () => {
     const name = prompt('テーマの名前');
     if (name && name.trim()) { const th = mkTheme(name.trim()); S.themes.push(th); save(); renderLibrary(); }
@@ -641,7 +644,7 @@ function buildTrackRow(l, t, i){
   }));
   ops.appendChild(mk('↑', '上へ', () => moveTrackIn(l, i, -1)));
   ops.appendChild(mk('↓', '下へ', () => moveTrackIn(l, i, 1)));
-  ops.appendChild(mk('⇄', '別のリストへ移動', () => openMovePicker(l, t)));
+  ops.appendChild(mk('⇄', '別の再生リストへ移動', () => openMovePicker(l, t)));
   ops.appendChild(mk('✕', '削除', () => {
     const removed = arr[i];
     arr.splice(i, 1); touchList(l); save(); renderLibrary(); renderLinkWait();
@@ -743,7 +746,7 @@ function moveTrackIn(l, i, d){
 }
 function addList(themeId){
   if (!themeId) return;
-  const name = prompt('リストの名前');
+  const name = prompt('再生リストの名前');
   if (!name || !name.trim()) return;
   const l = mkList(themeId, name.trim());
   S.lists.push(l); save(); setView(l.id);
@@ -755,7 +758,7 @@ function renameTheme(id){
 }
 function deleteTheme(id){
   const th = themeById(id); if (!th) return;
-  if (!confirm('テーマ「' + th.name + '」を削除しますか？中のリストは「未分類」へ移ります。')) return;
+  if (!confirm('テーマ「' + th.name + '」を削除しますか？中の再生リストは「未分類」へ移ります。')) return;
   const misc = S.themes.find(t => t.system) || S.themes.find(t => t.name === '未分類') || S.themes[0];
   const idx = S.themes.findIndex(t => t.id === id);
   const movedIds = S.lists.filter(l => l.themeId === id).map(l => l.id);
@@ -800,16 +803,16 @@ $('plRename').onclick = () => {
   }
   if (p.locked && UL.has(p.id)) {
     const u = UL.get(p.id);
-    const name = prompt('リストの名前', u.name);
+    const name = prompt('再生リストの名前', u.name);
     if (name && name.trim()) { u.name = name.trim(); touchList(p); save(); renderLibrary(); updatePbInfo(); }
     return;
   }
-  const name = prompt('リストの名前', p.name);
+  const name = prompt('再生リストの名前', p.name);
   if (name && name.trim()) { p.name = name.trim(); touchList(p); save(); renderLibrary(); updatePbInfo(); }
 };
 $('plDelete').onclick = () => {
   const p = viewList(); if (!p) return;
-  if (!confirm('リスト「' + dispName(p) + '」を削除しますか？')) return;
+  if (!confirm('再生リスト「' + dispName(p) + '」を削除しますか？')) return;
   const wasPlaying = S.play.listId === p.id;
   const idx = S.lists.findIndex(x => x.id === p.id);
   const uEntry = UL.get(p.id) || null;
@@ -820,7 +823,7 @@ $('plDelete').onclick = () => {
   S.view.listId = next ? next.id : null; S.view.themeId = next ? next.themeId : (S.themes[0] ? S.themes[0].id : null);
   if (wasPlaying) stopPlayback();
   save(); renderLibrary();
-  showUndo('リスト「' + label + '」を削除しました', () => {
+  showUndo('再生リスト「' + label + '」を削除しました', () => {
     S.lists.splice(Math.min(idx, S.lists.length), 0, p);
     if (uEntry) UL.set(p.id, uEntry);
     setView(p.id);
@@ -891,7 +894,7 @@ function showErr(text){
 $('btnAdd').onclick = async () => {
   showErr('');
   const p = S.view.mode === 'theme' ? themeBaseList() : viewList();
-  if (!p) { showErr('先にリストを作ってください。'); return; }
+  if (!p) { showErr('先に再生リストを作ってください。'); return; }
   const kind = await addFromText(p, $('urlInput').value);
   if (!kind) { showErr('URLとして読み取れませんでした。YouTubeのURLか、サイトのURLを貼ってください。'); return; }
   if (kind === 'locked') { showErr('リンク集がロック中です。先にロックを外してください。'); return; }
