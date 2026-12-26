@@ -765,6 +765,26 @@ async function themeLockFlow(th, refresh){
   renderLibrary(); if (refresh) refresh();
 }
 
+/* moving to another list or theme re-locks whatever was unlocked and left behind.
+   the viewed list/theme and the playing list keep their session unlock. */
+function sweepLocks(){
+  const keepList = S.view.mode === 'list' ? S.view.listId : null;
+  const keepTheme = S.view.mode === 'theme' ? S.view.themeId : null;
+  [...UL.keys()].forEach(id => {
+    if (id === keepList || id === S.play.listId) return;
+    const l = listById(id);
+    if (l && keepTheme && l.themeId === keepTheme) return;
+    if (l) relockList(l);
+  });
+  [...UT.keys()].forEach(id => {
+    if (id === keepTheme) return;
+    const lists = S.lists.filter(l => l.themeId === id);
+    if (lists.some(l => l.id === keepList || l.id === S.play.listId)) return;
+    const th = themeById(id);
+    if (th) relockTheme(th);
+  });
+}
+
 /* ================= delete undo (one slot, toast) ================= */
 let undoSlot = null, undoTimer = null;
 function showUndo(label, restore){
@@ -1099,6 +1119,7 @@ function setView(listId){
   if (l.themeLocked && !UT.has(l.themeLocked)) return;
   S.view.mode = 'list';
   S.view.listId = l.id; S.view.themeId = l.themeId; save(); renderLibrary();
+  sweepLocks();
 }
 /* theme view: every list of the theme on one screen */
 function setThemeView(themeId){
@@ -1109,6 +1130,7 @@ function setThemeView(themeId){
   if (already) return;
   const hasPlayable = S.lists.some(l => l.themeId === themeId && l.kind !== 'links' && tracksAccessible(l) && tracksOf(l).some(t => t.type === 'youtube'));
   if (hasPlayable) playTheme(themeId);
+  sweepLocks();
 }
 function renderSide(){
   const side = $('libside'); side.innerHTML = '';
@@ -2045,6 +2067,7 @@ function setCurrent(listId, trackId, autoplay){
   P.parked = false;
   loadVid(t.videoId, t.title, { autoplay: !!autoplay });
   renderLibrary(); renderLinkWait();
+  sweepLocks();
 }
 /* a user picking a track directly plays that list on its own */
 function playTrack(listId, trackId, autoplay){
