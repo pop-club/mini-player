@@ -46,7 +46,7 @@
   .stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;border:1px solid #000;box-shadow:0 4px 18px rgba(0,0,0,.45)}
   .stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
   /* Winamp-style deck */
-  .deck{background:linear-gradient(180deg,#34343f,#22222b);border:1px solid #000;border-radius:10px;padding:10px 12px 12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 4px 14px rgba(0,0,0,.4)}
+  .deck{background:linear-gradient(180deg,#34343f,#22222b);border:1px solid #000;border-radius:10px;padding:10px 12px 12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 8px 16px rgba(0,0,0,.55);border-bottom:2px solid #000}
   .lcd{display:flex;flex-direction:column;align-items:stretch;gap:1px;background:#000;border:1px solid #000;border-radius:4px;box-shadow:inset 0 0 0 1px #2c2c33,inset 0 2px 8px rgba(0,0,0,.9);color:var(--lcd);font-family:"Courier New",ui-monospace,monospace;padding:7px 10px}
   .lcdrow{display:flex;align-items:center;gap:12px}
   .lcdsub{font-size:11px;color:#9a9da3;font-family:system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -55,7 +55,9 @@
   .pbinfo{font-size:11.5px;color:var(--dim);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .seekrow{margin-top:8px}
   .seekrow input[type=range]{width:100%;accent-color:var(--lcd);height:18px}
-  .transport{display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap}
+  .transport{display:flex;align-items:center;gap:6px;margin-top:6px}
+  .transport .push{margin-left:auto}
+  .transport.t2{margin-top:5px}
   .dbtn{background:linear-gradient(180deg,#4a4a58,#2e2e39);border:1px solid #101014;color:#e8e8ea;width:38px;height:30px;border-radius:5px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
   .dbtn:hover{filter:brightness(1.15)}
   .dbtn.on{color:var(--lcd);box-shadow:inset 0 2px 6px rgba(0,0,0,.6)}
@@ -178,7 +180,7 @@
   .addtarget{display:flex;gap:6px;align-items:center;margin:6px 0 0}
   .atlabel{font-size:12px;color:var(--dim);flex:none}
   .atbtn{flex:1;padding:6px 8px;border:1px solid var(--line);border-radius:999px;background:#141419;color:var(--dim);font-size:12.5px;cursor:pointer}
-  .atbtn.on{background:var(--accent);border-color:var(--accent);color:#08130a;font-weight:700}
+  .atbtn.on{background:#1e2b1a;border-color:#3f612f;color:#b9e2ae;font-weight:700}
   .sheetbox .addtarget{margin:0 0 10px}
   .sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:300}
   .sheet.open{display:flex}
@@ -199,7 +201,7 @@
     .addrow{display:none}
     #libSearch{display:none}
     .libmain .addtarget{display:none}
-    .libhead h2{display:none}
+    .libhead{display:none}
     .libhead{margin-bottom:4px}
     body.shrink .stage{aspect-ratio:auto;height:104px}
     body.maxstage .library{display:none}
@@ -297,6 +299,7 @@
     .library{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
     .libbody{flex:1;min-height:0}
     .libside{overflow-y:auto;min-height:0}
+    .library{background:transparent;border:none}
     .libmain{display:flex;flex-direction:column;min-height:0;min-width:0;height:100%}
     .tracks{flex:1;min-height:0;overflow-y:auto}
     body.org .organizer{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
@@ -317,10 +320,12 @@
       <button class="dbtn" id="btnPrev" title="前へ"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
       <button class="dbtn play" id="btnPlay" title="再生／一時停止"><svg id="icoPlay" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg id="icoPause" viewBox="0 0 24 24" style="display:none"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
       <button class="dbtn" id="btnNext" title="次へ"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
-      <button class="dbtn" id="btnRepeat" title="リピート"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
+      <button class="dbtn push" id="btnRepeat" title="リピート"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
       <button class="dbtn" id="btnShuffle" title="シャッフル"><svg viewBox="0 0 24 24"><path d="M10.6 9.5 12 8.1 8.9 5H4v2h4.1l2.5 2.5zm3.8 5L12 12.1l-1.4 1.4 2.4 2.4-1.6 1.6H4v2h8.1l3.2-3.2 2.6 2.6H22v-2h-2.6l-5-5zM22 5h-4.1l-1.9 1.9 1.4 1.4L19 6.7V9h3V5z" transform="scale(0.92)"/></svg></button>
-      <div class="vol"><button class="dbtn" id="btnMute" title="ミュート" style="width:32px;height:26px"><svg id="icoSndOn" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a3.5 3.5 0 0 0-2-3.15v6.3a3.5 3.5 0 0 0 2-3.15zm-2-7.6v2.1a5.5 5.5 0 0 1 0 11v2.1a7.5 7.5 0 0 0 0-15.2z"/></svg><svg id="icoSndOff" viewBox="0 0 24 24" style="display:none"><path d="M3 9v6h4l5 5V4L7 9H3zm14.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4-2.7-2.7z"/></svg></button><span>音量</span><input type="range" id="vol" min="0" max="100" value="80"></div>
-      <button class="tbtn" id="btnRate" title="再生速度">1x</button>
+    </div>
+    <div class="transport t2">
+      <div class="vol"><button class="dbtn" id="btnMute" title="ミュート" style="width:32px;height:26px"><svg id="icoSndOn" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a3.5 3.5 0 0 0-2-3.15v6.3a3.5 3.5 0 0 0 2-3.15zm-2-7.6v2.1a5.5 5.5 0 0 1 0 11v2.1a7.5 7.5 0 0 0 0-15.2z"/></svg><svg id="icoSndOff" viewBox="0 0 24 24" style="display:none"><path d="M3 9v6h4l5 5V4L7 9H3zm14.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4-2.7-2.7z"/></svg></button><input type="range" id="vol" min="0" max="100" value="80"></div>
+      <button class="tbtn push" id="btnRate" title="再生速度">1x</button>
       <button class="tbtn" id="btnSleep" title="スリープタイマー">タイマー</button>
       <button class="tbtn" id="btnBar" title="デッキだけの形にする">デッキ</button>
     </div>
@@ -338,7 +343,6 @@
       <input type="text" id="libSearch" placeholder="曲を検索">
       <div class="sp">
         <button class="btn small" id="btnOrg">整理</button>
-        <button class="btn ghost small" id="btnLibMenu">⋯</button>
         <input type="file" id="fileImport" accept="application/json,.json" style="display:none">
       </div>
     </div>
@@ -353,6 +357,7 @@
           <button type="button" class="ddbtn" id="ddBtn"><span id="ddLabel">—</span><span class="ddcaret">▾</span></button>
           <div class="ddmenu" id="ddMenu"></div>
         </div>
+        <button class="btn ghost small" id="btnLibMenu">⋯</button>
         </div>
         <div class="plhead">
           <div class="name" id="plTitle">—</div>
