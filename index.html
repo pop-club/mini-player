@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#101014">
 <link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icon-180.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -253,7 +255,7 @@
   .qrnote{color:#9a9aad;font-size:12px;margin:12px 0;line-height:1.6}
   .sharemodal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:290;padding:12px}
   .sharemodal.open{display:flex}
-  .sharecard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;width:100%;max-width:520px;max-height:88vh;display:flex;flex-direction:column}
+  .sharecard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;width:100%;max-width:520px;max-height:88vh;max-height:88dvh;display:flex;flex-direction:column}
   .sharetree{overflow:auto;flex:1;min-height:80px;margin:8px 0;border:1px solid var(--line);border-radius:8px;padding:6px;background:#141419}
   .srow{display:flex;align-items:center;gap:8px;padding:6px 4px;font-size:13.5px;cursor:pointer;min-width:0}
   .srow span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -352,12 +354,34 @@
     body.org .orgpane{display:flex;flex-direction:column;min-height:0}
     body.org .orgtracks{flex:1;min-height:0;max-height:none}
   }
+  /* スマホ: 中の一覧だけを動かすと狭すぎるので、画面全体をスクロールする。縦向きは動画だけ上に残す */
+  @media (max-width:720px), (max-width:1199px) and (max-height:500px){
+    html{height:auto}
+    body:not(.maxstage){height:auto;overflow:visible}
+    body:not(.maxstage) .wrap{height:auto;min-height:100dvh;overflow:visible}
+    body:not(.maxstage) .library{flex:none;overflow:visible}
+    body:not(.maxstage) .libbody{flex:none}
+    body:not(.maxstage) .libmain{height:auto}
+    body:not(.maxstage) .tracks{flex:none;overflow:visible}
+  }
+  @media (max-width:720px){
+    body.bar:not(.maxstage) .wrap{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+  }
+  @media (max-width:720px) and (min-height:501px){
+    body:not(.maxstage) .toprow{display:contents}
+    body:not(.maxstage) .stagewrap{position:sticky;top:0;z-index:30;background:var(--bg)}
+  }
+  /* 映像「大」: 全画面にできない端末（iPhone など）でも画面いっぱいに出す。iframe は動かさないので再生は途切れない */
+  #btnExitMax{display:none}
+  body.maxstage .stagewrap::before{content:"";position:fixed;inset:0;background:#000;z-index:270}
+  body.maxstage .stage{position:fixed;top:calc(48px + env(safe-area-inset-top));right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom);left:env(safe-area-inset-left);width:auto;height:auto;aspect-ratio:auto;border:0;border-radius:0;z-index:271}
+  body.maxstage #btnExitMax{display:block;position:fixed;top:calc(6px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));z-index:272;min-height:36px;padding:6px 16px}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="toprow">
-  <div class="stagewrap"><div class="stage" id="stage"></div></div>
+  <div class="stagewrap"><div class="stage" id="stage"></div><button type="button" class="btn ghost" id="btnExitMax">✕ 戻る</button></div>
   <div class="deck" id="deck">
     <div class="lcd"><div class="lcdrow"><div class="t" id="lcdTitle">—</div><div class="time" id="lcdTime">0:00 / 0:00</div></div><div class="lcdsub" id="pbInfo">再生中：—</div></div>
     <div class="seekrow"><input type="range" id="seek" min="0" max="1000" value="0"></div>
@@ -1817,6 +1841,7 @@ function setStageSize(sz){
     document.exitFullscreen().catch(() => {});
   }
 }
+$('btnExitMax').onclick = () => setStageSize('normal');
 $('tabStage').onclick = () => {
   const cur = stageSize();
   const mark = s => (cur === s ? '✓ ' : '');
