@@ -72,6 +72,7 @@
   .orghead h2{font-size:15px}
   .orghead .sp{margin-left:auto;display:flex;gap:8px;align-items:center}
   .orgnote{font-size:11.5px;color:var(--dim)}
+  .orgadd{margin-bottom:12px}
   .orggrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
   .orgpane{border:1px solid var(--line);border-radius:10px;padding:10px;background:#191920;min-height:180px}
   .orgpane.dragover{outline:2px solid var(--green);outline-offset:-2px}
@@ -118,7 +119,7 @@
   .libside{border:1px solid var(--line);border-radius:8px;padding:8px;background:#191920}
   .theme{margin-bottom:10px}
   .theme:last-child{margin-bottom:2px}
-  .thead{display:flex;align-items:center;gap:2px;padding:2px 2px 4px}
+  .thead{display:flex;align-items:center;gap:2px;padding:4px 6px;margin-top:10px;background:#26262f;border-radius:6px}
   .thead .tn{font-size:12px;font-weight:700;color:var(--dim);letter-spacing:.06em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .lrow{display:flex;align-items:center;gap:6px;width:100%;text-align:left;background:transparent;border:0;border-radius:6px;color:var(--ink);font-size:13.5px;padding:7px 9px;cursor:pointer}
   .lrow:hover{background:var(--panel2)}
@@ -137,7 +138,9 @@
   .ddbtn{width:100%;display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px;background:#141419;color:var(--ink);cursor:pointer}
   .ddmenu{display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;background:#141419;border:1px solid var(--line);border-radius:8px;max-height:52vh;overflow:auto;z-index:40;box-shadow:0 10px 28px rgba(0,0,0,.5);padding:4px}
   .ddmenu.open{display:block}
-  .ddtheme{display:flex;align-items:center;gap:6px;width:100%;text-align:left;background:none;border:0;color:var(--ink);font-size:13.5px;font-weight:700;padding:9px 10px;cursor:pointer;border-radius:6px}
+  .ddtheme{display:flex;align-items:center;gap:6px;width:100%;text-align:left;background:#26262f;border:0;color:var(--ink);font-size:13.5px;font-weight:700;padding:9px 10px;cursor:pointer;border-radius:6px;margin-top:6px}
+  .ddmenu .ddtheme:first-child{margin-top:0}
+  .ddmenu .ddaddlist{color:var(--dim);font-size:11.5px}
   .ddcar{flex:none;width:20px;text-align:center;color:var(--dim);font-size:15px}
   .ddcaret{font-size:17px;color:var(--dim)}
   .ddname{flex:1;min-width:0}
@@ -281,6 +284,10 @@
       <h2>整理モード</h2>
       <div class="sp"><span class="orgnote">ドラッグで移動 ／ Ctrl＋ドロップでコピー</span><button class="btn ghost small" id="btnOrgClose">終わる</button></div>
     </div>
+    <div class="addrow orgadd">
+      <input type="text" id="orgAddInput" placeholder="URLを貼る">
+      <button class="btn" id="orgAddBtn">＋ 追加</button>
+    </div>
     <div class="orggrid">
       <div class="orgpane" id="orgLeft"></div>
       <div class="orgpane" id="orgRight"></div>
@@ -418,8 +425,7 @@ const playList = () => listById(S.play.listId);
 /* playlist numbers follow the tree order: themes top to bottom, lists within each theme */
 function listNumbers(){
   const map = {};
-  let n = 0;
-  S.themes.forEach(th => { S.lists.filter(l => l.themeId === th.id).forEach(l => { map[l.id] = ++n; }); });
+  S.themes.forEach(th => { let n = 0; S.lists.filter(l => l.themeId === th.id).forEach(l => { map[l.id] = ++n; }); });
   return map;
 }
 /* in theme view, additions land in one base list: the last-viewed list of the theme, else its first list */
@@ -634,6 +640,8 @@ function fillOrgMenu(menu, v, pick){
     const car = document.createElement('span'); car.className = 'ddcar'; car.textContent = closed ? '▸' : '▾';
     car.onclick = e => { e.stopPropagation(); if (closed) DDCLOSED.delete(th.id); else DDCLOSED.add(th.id); fillOrgMenu(menu, v, pick); };
     t.appendChild(car);
+    const fd = document.createElement('span'); fd.textContent = '📁';
+    t.appendChild(fd);
     const nm = document.createElement('span'); nm.className = 'ddname'; nm.textContent = th.name;
     t.appendChild(nm);
     const dots = document.createElement('span'); dots.className = 'ddcar'; dots.textContent = '⋯';
@@ -691,23 +699,6 @@ function renderOrgPane(el, v){
   btn.onclick = e => { e.stopPropagation(); const was = menu.classList.contains('open'); closeDd(); if (!was) { fillOrgMenu(menu, v, sel => { Object.assign(v, sel); renderOrg(); }); menu.classList.add('open'); } };
   dd.appendChild(btn); dd.appendChild(menu);
   el.appendChild(dd);
-  const base = paneBase(v);
-  const ar = document.createElement('div'); ar.className = 'addrow';
-  const inp = document.createElement('input'); inp.type = 'text';
-  inp.placeholder = base ? 'URLを貼る（「' + dispName(base) + '」に追加）' : 'URLを貼る';
-  const ab = document.createElement('button'); ab.className = 'btn small'; ab.textContent = '＋ 追加';
-  const go = async () => {
-    if (!base) return;
-    SUPPRESS_VIEW_JUMP = true;
-    const kind = await addFromText(base, inp.value);
-    SUPPRESS_VIEW_JUMP = false;
-    if (kind) inp.value = '';
-    renderOrg();
-  };
-  ab.onclick = go;
-  inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-  ar.appendChild(inp); ar.appendChild(ab);
-  el.appendChild(ar);
   const box = document.createElement('div'); box.className = 'orgtracks';
   const onPlay = (l, t) => () => { playTrack(l.id, t.id, true); if (t.type !== 'youtube') openLink(); };
   const renderListInto = l => {
@@ -751,14 +742,31 @@ function renderOrgPane(el, v){
     const dst = paneBase(v);
     if (!dst || dst.id === srcL.id || !tracksAccessible(dst)) return;
     if (track.type === 'youtube' ? dst.kind === 'links' : dst.kind !== 'links') { showMsg('この再生リストには入れられません'); return; }
-    finishDrop(srcL, track, dst, e.ctrlKey || DROP_MODE === 'copy');
+    finishDrop(srcL, track, dst, !!e.ctrlKey);
   };
 }
 function renderOrg(){
   if (!ORG) return;
   renderOrgPane($('orgLeft'), ORG.left);
   renderOrgPane($('orgRight'), ORG.right);
+  const target = paneBase(ORG.left);
+  const inp = $('orgAddInput');
+  inp.placeholder = target ? 'URLを貼る（「' + dispName(target) + '」に追加）' : 'URLを貼る';
+  inp.disabled = !target || !tracksAccessible(target);
+  $('orgAddBtn').disabled = inp.disabled;
 }
+async function orgAddGo(){
+  if (!ORG) return;
+  const target = paneBase(ORG.left); if (!target) return;
+  const inp = $('orgAddInput');
+  SUPPRESS_VIEW_JUMP = true;
+  const kind = await addFromText(target, inp.value);
+  SUPPRESS_VIEW_JUMP = false;
+  if (kind) inp.value = '';
+  renderOrg();
+}
+$('orgAddBtn').onclick = orgAddGo;
+$('orgAddInput').addEventListener('keydown', e => { if (e.key === 'Enter') orgAddGo(); });
 function openOrg(){
   const order = [];
   S.themes.forEach(th => S.lists.filter(l => l.themeId === th.id).forEach(l => order.push(l)));
@@ -823,7 +831,7 @@ function renderSide(){
     const box = document.createElement('div');
     box.className = 'theme' + (S.view.mode === 'theme' && S.view.themeId === th.id ? ' viewing' : '');
     const head = document.createElement('div'); head.className = 'thead';
-    const tn = document.createElement('span'); tn.className = 'tn'; tn.textContent = th.name;
+    const tn = document.createElement('span'); tn.className = 'tn'; tn.textContent = '📁 ' + th.name;
     tn.title = 'テーマを全部見る';
     tn.onclick = () => setThemeView(th.id);
     head.appendChild(tn);
@@ -871,6 +879,8 @@ function renderSelect(){
     car.title = closed ? '開く' : '閉じる';
     car.onclick = e => { e.stopPropagation(); if (closed) DDCLOSED.delete(th.id); else DDCLOSED.add(th.id); renderSelect(); };
     t.appendChild(car);
+    const fd = document.createElement('span'); fd.textContent = '📁';
+    t.appendChild(fd);
     const nm = document.createElement('span'); nm.className = 'ddname'; nm.textContent = th.name;
     t.appendChild(nm);
     const dots = document.createElement('span'); dots.className = 'ddcar'; dots.textContent = '⋯';
@@ -957,6 +967,7 @@ function buildTrackRow(l, t, i, onPlay){
   row.draggable = true;
   row.addEventListener('dragstart', e => {
     DRAG = { listId: l.id, trackId: t.id };
+    DROP_MODE = 'move';
     row.classList.add('dragging');
     try { e.dataTransfer.setData('text/plain', t.title); e.dataTransfer.effectAllowed = 'copyMove'; } catch(err) {}
     if (!ORG) showDropPanel();
