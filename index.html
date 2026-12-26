@@ -63,6 +63,10 @@
   .pickertitle{font-weight:700;margin-bottom:10px}
   .pickitem{display:block;width:100%;text-align:left;background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:9px 10px;margin-bottom:6px;cursor:pointer;font-size:13.5px}
   .pickitem.dangeritem{color:var(--danger)}
+  .grouphead{font-size:13px;font-weight:700;margin:16px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+  .grouphead:first-child{margin-top:2px}
+  .theme .tn{cursor:pointer}
+  .theme.viewing .tn{color:var(--green)}
   .libside .bk{font-size:11.5px;color:var(--dim);margin-top:10px}
   .libside .bk.warn{color:var(--warn)}
   .linkwait{display:none;align-items:center;gap:8px;margin-top:8px;background:#2b2413;border:1px solid #57451a;border-radius:8px;padding:8px 10px;font-size:12.5px}
@@ -188,6 +192,7 @@
         <div class="plhead">
           <div class="name" id="plTitle">—</div>
           <div class="sp">
+            <button class="iconbtn" id="plPlayTheme" style="display:none">▶ 通して再生</button>
             <button class="iconbtn" id="plLock">ロック</button>
             <button class="iconbtn" id="plRename">名前変更</button>
             <button class="iconbtn danger" id="plDelete">削除</button>
@@ -492,14 +497,23 @@ function openThemeMenu(id){
 /* ================= library UI ================= */
 function setView(listId){
   const l = listById(listId); if (!l) return;
+  S.view.mode = 'list';
   S.view.listId = l.id; S.view.themeId = l.themeId; save(); renderLibrary();
+}
+/* theme view: every list of the theme on one screen */
+function setThemeView(themeId){
+  const th = themeById(themeId); if (!th) return;
+  S.view.mode = 'theme'; S.view.themeId = th.id; save(); renderLibrary();
 }
 function renderSide(){
   const side = $('libside'); side.innerHTML = '';
   S.themes.forEach(th => {
-    const box = document.createElement('div'); box.className = 'theme';
+    const box = document.createElement('div');
+    box.className = 'theme' + (S.view.mode === 'theme' && S.view.themeId === th.id ? ' viewing' : '');
     const head = document.createElement('div'); head.className = 'thead';
     const tn = document.createElement('span'); tn.className = 'tn'; tn.textContent = th.name;
+    tn.title = 'テーマを全部見る';
+    tn.onclick = () => setThemeView(th.id);
     head.appendChild(tn);
     const mk = (label, title, fn) => {
       const b = document.createElement('button'); b.className = 'iconbtn sm'; b.textContent = label; b.title = title;
@@ -511,7 +525,7 @@ function renderSide(){
     box.appendChild(head);
     S.lists.filter(l => l.themeId === th.id).forEach(l => {
       const row = document.createElement('button');
-      row.className = 'lrow' + (S.view.listId === l.id ? ' cur' : '');
+      row.className = 'lrow' + (S.view.mode !== 'theme' && S.view.listId === l.id ? ' cur' : '');
       const ln = document.createElement('span'); ln.className = 'ln'; ln.textContent = dispName(l);
       row.appendChild(ln);
       if (S.play.listId === l.id) { const pb = document.createElement('span'); pb.className = 'pb'; pb.textContent = '▶再生中'; row.appendChild(pb); }
@@ -537,22 +551,85 @@ function renderSelect(){
   const sel = $('listSelect'); sel.innerHTML = '';
   S.themes.forEach(th => {
     const lists = S.lists.filter(l => l.themeId === th.id);
-    if (!lists.length) return;
     const g = document.createElement('optgroup'); g.label = th.name;
+    const all = document.createElement('option');
+    all.value = 'theme:' + th.id; all.textContent = th.name + '（全部）';
+    g.appendChild(all);
     lists.forEach(l => {
       const o = document.createElement('option'); o.value = l.id; o.textContent = dispName(l) + '（' + (tracksAccessible(l) ? tracksOf(l).length : '🔒') + '）';
       g.appendChild(o);
     });
     sel.appendChild(g);
   });
-  if (S.view.listId) sel.value = S.view.listId;
-  sel.onchange = () => setView(sel.value);
+  sel.value = S.view.mode === 'theme' ? 'theme:' + S.view.themeId : (S.view.listId || '');
+  sel.onchange = () => {
+    if (sel.value.indexOf('theme:') === 0) setThemeView(sel.value.slice(6));
+    else setView(sel.value);
+  };
+}
+function buildTrackRow(l, t, i){
+  const arr = tracksOf(l);
+  const row = document.createElement('div');
+  const isCur = S.play.listId === l.id && S.play.trackId === t.id;
+  row.className = 'track' + (isCur ? ' cur' : '');
+  let img;
+  if (t.type !== 'youtube') {
+    img = document.createElement('div');
+    img.className = 'linkthumb'; img.textContent = (t.meta && t.meta.site) || 'LINK';
+  } else {
+    img = document.createElement('img');
+    img.src = 'https://i.ytimg.com/vi/' + t.videoId + '/hqdefault.jpg';
+    img.alt = '';
+  }
+  const meta = document.createElement('div'); meta.className = 'meta';
+  const tt = document.createElement('div'); tt.className = 't'; tt.textContent = t.title;
+  const aa = document.createElement('div'); aa.className = 'a'; aa.textContent = t.author || '';
+  meta.appendChild(tt); meta.appendChild(aa);
+  const ops = document.createElement('div'); ops.className = 'ops';
+  const mk = (label, title, fn) => {
+    const b = document.createElement('button'); b.className = 'iconbtn'; b.textContent = label; b.title = title;
+    b.onclick = e => { e.stopPropagation(); fn(); }; return b;
+  };
+  if (t.type !== 'youtube') ops.appendChild(mk('✎', 'タイトルを直す', () => {
+    const name = prompt('タイトル', t.title);
+    if (name && name.trim()) { t.title = name.trim(); touchList(l); save(); renderLibrary(); }
+  }));
+  ops.appendChild(mk('↑', '上へ', () => moveTrackIn(l, i, -1)));
+  ops.appendChild(mk('↓', '下へ', () => moveTrackIn(l, i, 1)));
+  ops.appendChild(mk('⇄', '別のリストへ移動', () => openMovePicker(l, t)));
+  ops.appendChild(mk('✕', '削除', () => {
+    const removed = arr[i];
+    arr.splice(i, 1); touchList(l); save(); renderLibrary(); renderLinkWait();
+    showUndo('「' + removed.title + '」を削除しました', () => {
+      const ll = listById(l.id); if (!ll || !tracksAccessible(ll)) return;
+      const a2 = tracksOf(ll);
+      a2.splice(Math.min(i, a2.length), 0, removed);
+      touchList(ll);
+    });
+  }));
+  row.appendChild(img); row.appendChild(meta); row.appendChild(ops);
+  row.onclick = () => {
+    if (S.view.mode === 'theme') { S.play.scope = { type: 'theme', themeId: l.themeId }; setCurrent(l.id, t.id, true); }
+    else playTrack(l.id, t.id, true);
+    if (t.type !== 'youtube') openLink();
+  };
+  return row;
+}
+function paintPlhead(mode, p){
+  const themeMode = mode === 'theme';
+  $('plLock').style.display = themeMode ? 'none' : '';
+  $('plRename').style.display = themeMode ? 'none' : '';
+  $('plDelete').style.display = themeMode ? 'none' : '';
+  $('plPlayTheme').style.display = themeMode ? '' : 'none';
+  document.querySelector('.addrow').style.display = themeMode ? 'none' : '';
+  if (!themeMode) paintLockBtn(p);
 }
 function renderTracks(){
   const box = $('tracks'); box.innerHTML = '';
+  if (S.view.mode === 'theme') { renderThemeTracks(box); return; }
   const p = viewList();
   $('plTitle').textContent = p ? dispName(p) : '—';
-  paintLockBtn(p);
+  paintPlhead('list', p);
   if (!p) { box.innerHTML = '<div class="empty">まだリストがありません。左のテーマの「＋」から最初の再生リストを作ってください。</div>'; return; }
   if (p.locked && !UL.has(p.id)) {
     box.innerHTML = '';
@@ -565,48 +642,47 @@ function renderTracks(){
   }
   const pTracks = tracksOf(p);
   if (!pTracks.length) { box.innerHTML = '<div class="empty">このリストは空です。YouTubeのURLを貼って曲を追加してください（他のサイトのURLは「リンク集」に分かれます）。URLをこの画面にドロップしても追加できます。</div>'; return; }
-  pTracks.forEach((t, i) => {
-    const row = document.createElement('div');
-    const isCur = S.play.listId === p.id && S.play.trackId === t.id;
-    row.className = 'track' + (isCur ? ' cur' : '');
-    let img;
-    if (t.type !== 'youtube') {
-      img = document.createElement('div');
-      img.className = 'linkthumb'; img.textContent = (t.meta && t.meta.site) || 'LINK';
-    } else {
-      img = document.createElement('img');
-      img.src = 'https://i.ytimg.com/vi/' + t.videoId + '/hqdefault.jpg';
-      img.alt = '';
+  pTracks.forEach((t, i) => box.appendChild(buildTrackRow(p, t, i)));
+}
+function renderThemeTracks(box){
+  const th = themeById(S.view.themeId);
+  $('plTitle').textContent = th ? th.name + '（全部）' : '—';
+  paintPlhead('theme', null);
+  if (!th) { box.innerHTML = '<div class="empty">テーマがありません。</div>'; return; }
+  const lists = S.lists.filter(l => l.themeId === th.id);
+  if (!lists.length) { box.innerHTML = '<div class="empty">このテーマにはリストがありません。テーマの「＋」から作ってください。</div>'; return; }
+  lists.forEach(l => {
+    const h = document.createElement('div'); h.className = 'grouphead';
+    h.textContent = dispName(l) + '（' + (tracksAccessible(l) ? tracksOf(l).length : '🔒') + '）';
+    box.appendChild(h);
+    if (l.locked && !UL.has(l.id)) {
+      const d = document.createElement('div'); d.className = 'empty';
+      d.textContent = 'このリストはロックされています。';
+      const b = document.createElement('button'); b.className = 'btn small'; b.textContent = 'ロックを外す'; b.style.marginLeft = '10px';
+      b.onclick = () => promptUnlock(l);
+      d.appendChild(b); box.appendChild(d);
+      return;
     }
-    const meta = document.createElement('div'); meta.className = 'meta';
-    const tt = document.createElement('div'); tt.className = 't'; tt.textContent = t.title;
-    const aa = document.createElement('div'); aa.className = 'a'; aa.textContent = t.author || '';
-    meta.appendChild(tt); meta.appendChild(aa);
-    const ops = document.createElement('div'); ops.className = 'ops';
-    const mk = (label, title, fn) => {
-      const b = document.createElement('button'); b.className = 'iconbtn'; b.textContent = label; b.title = title;
-      b.onclick = e => { e.stopPropagation(); fn(); }; return b;
+    const trs = tracksOf(l);
+    if (!trs.length) {
+      const d = document.createElement('div'); d.className = 'empty'; d.textContent = '空です。';
+      box.appendChild(d);
+    }
+    trs.forEach((t, i) => box.appendChild(buildTrackRow(l, t, i)));
+    const ar = document.createElement('div'); ar.className = 'addrow';
+    const inp = document.createElement('input'); inp.type = 'text';
+    inp.placeholder = 'URLを貼って「' + dispName(l) + '」に追加';
+    const btn = document.createElement('button'); btn.className = 'btn small'; btn.textContent = '＋ 追加';
+    const go = async () => {
+      showErr('');
+      const kind = await addFromText(l, inp.value);
+      if (!kind) { showErr('URLとして読み取れませんでした。'); return; }
+      if (kind === 'locked') { showErr('リンク集がロック中です。先にロックを外してください。'); return; }
+      inp.value = '';
     };
-    if (t.type !== 'youtube') ops.appendChild(mk('✎', 'タイトルを直す', () => {
-      const name = prompt('タイトル', t.title);
-      if (name && name.trim()) { t.title = name.trim(); touchList(p); save(); renderLibrary(); }
-    }));
-    ops.appendChild(mk('↑', '上へ', () => moveTrack(i, -1)));
-    ops.appendChild(mk('↓', '下へ', () => moveTrack(i, 1)));
-    ops.appendChild(mk('⇄', '別のリストへ移動', () => openMovePicker(p, t)));
-    ops.appendChild(mk('✕', '削除', () => {
-      const removed = pTracks[i];
-      pTracks.splice(i, 1); touchList(p); save(); renderLibrary(); renderLinkWait();
-      showUndo('「' + removed.title + '」を削除しました', () => {
-        const l = listById(p.id); if (!l || !tracksAccessible(l)) return;
-        const arr = tracksOf(l);
-        arr.splice(Math.min(i, arr.length), 0, removed);
-        touchList(l);
-      });
-    }));
-    row.appendChild(img); row.appendChild(meta); row.appendChild(ops);
-    row.onclick = () => { playTrack(p.id, t.id, true); if (t.type !== 'youtube') openLink(); };
-    box.appendChild(row);
+    btn.onclick = go;
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    ar.appendChild(inp); ar.appendChild(btn); box.appendChild(ar);
   });
 }
 function renderBackup(){
@@ -623,12 +699,11 @@ function renderBackup(){
   el.className = 'bk' + (days >= 7 && total ? ' warn' : '');
 }
 function renderLibrary(){ renderSide(); renderSelect(); renderTracks(); renderBackup(); if (typeof renderLinkWait === 'function') renderLinkWait(); }
-function moveTrack(i, d){
-  const p = viewList(); if (!p) return;
-  const tr = tracksOf(p);
+function moveTrackIn(l, i, d){
+  const tr = tracksOf(l);
   const j = i + d; if (j < 0 || j >= tr.length) return;
   const tmp = tr[i]; tr[i] = tr[j]; tr[j] = tmp;
-  touchList(p); save(); renderTracks();
+  touchList(l); save(); renderTracks();
 }
 function addList(themeId){
   if (!themeId) return;
@@ -643,7 +718,10 @@ $('spAddTheme').onclick = () => {
   const name = prompt('テーマの名前');
   if (name && name.trim()) { const th = mkTheme(name.trim()); S.themes.push(th); save(); renderLibrary(); }
 };
-$('spThemeMenu').onclick = () => { const p = viewList(); if (p) openThemeMenu(p.themeId); };
+$('spThemeMenu').onclick = () => {
+  const tid = S.view.mode === 'theme' ? S.view.themeId : (viewList() ? viewList().themeId : null);
+  if (tid) openThemeMenu(tid);
+};
 function renameTheme(id){
   const th = themeById(id); if (!th) return;
   const name = prompt('テーマの名前', th.name);
@@ -670,6 +748,7 @@ function paintLockBtn(p){
   b.style.display = '';
   b.textContent = !p.locked ? 'ロック' : (UL.has(p.id) ? 'ロックする' : 'ロックを外す');
 }
+$('plPlayTheme').onclick = () => { if (S.view.themeId) playTheme(S.view.themeId); };
 $('plLock').onclick = async () => {
   const p = viewList(); if (!p) return;
   if (!p.locked) {
@@ -763,7 +842,7 @@ async function addFromText(list, text){
   if (vid) {
     const target = (list.kind === 'links' || !tracksAccessible(list)) ? normalListFor(list.themeId) : list;
     await addTrackTo(target, vid);
-    if (target.id !== list.id) setView(target.id);
+    if (target.id !== list.id && S.view.mode !== 'theme') setView(target.id);
     return 'youtube';
   }
   const s = (text || '').trim();
@@ -773,7 +852,7 @@ async function addFromText(list, text){
     if (!tracksAccessible(target)) return 'locked';
     tracksOf(target).push(mkTypedTrack(s, det));
     touchList(target); save();
-    if (target.id !== list.id) setView(target.id); else renderLibrary();
+    if (target.id !== list.id && S.view.mode !== 'theme') setView(target.id); else renderLibrary();
     return det.type;
   }
   return null;
@@ -838,7 +917,7 @@ document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', async e => {
   e.preventDefault();
   const text = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
-  const p = viewList(); if (!p) return;
+  const p = S.view.mode === 'theme' ? normalListFor(S.view.themeId) : viewList(); if (!p) return;
   await addFromText(p, text);
 });
 
