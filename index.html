@@ -175,6 +175,11 @@
   .clipbar.open{display:flex}
   .clipbar .ct{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
   .addrow{display:flex;gap:8px;margin:8px 0 6px}
+  .addtarget{display:flex;gap:6px;align-items:center;margin:6px 0 0}
+  .atlabel{font-size:12px;color:var(--dim);flex:none}
+  .atbtn{flex:1;padding:6px 8px;border:1px solid var(--line);border-radius:999px;background:#141419;color:var(--dim);font-size:12.5px;cursor:pointer}
+  .atbtn.on{background:var(--accent);border-color:var(--accent);color:#08130a;font-weight:700}
+  .sheetbox .addtarget{margin:0 0 10px}
   #btnAddOpen{display:none;width:100%}
   .sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:300}
   .sheet.open{display:flex}
@@ -340,6 +345,7 @@
           <button class="btn small" id="clipAdd">＋ 追加</button>
           <button class="iconbtn" id="clipClose">✕</button>
         </div>
+        <div class="addtarget"><span class="atlabel">追加先</span><button type="button" class="atbtn" data-addtarget="my">マイリスト</button><button type="button" class="atbtn" data-addtarget="cur">現在のリスト</button></div>
         <div class="addrow">
           <input type="text" id="urlInput" placeholder="YouTubeのURLを貼る">
           <button class="btn" id="btnAdd">＋ 追加</button>
@@ -1124,7 +1130,7 @@ function renderTracks(){
   if (S.view.mode === 'theme') { renderThemeTracks(box); return; }
   const p = viewList();
   $('plTitle').textContent = p ? dispName(p) : '—';
-  $('urlInput').placeholder = 'URLを貼る（「マイリスト」に追加）';
+  paintAddPlaceholder();
   paintPlhead('list', p);
   if (!p) { box.innerHTML = '<div class="empty">まだ再生リストがありません。テーマの「＋」から作ってください。</div>'; return; }
   if (p.locked && !UL.has(p.id)) {
@@ -1148,7 +1154,7 @@ function renderThemeTracks(box){
   const lists = S.lists.filter(l => l.themeId === th.id);
   if (!lists.length) { box.innerHTML = '<div class="empty">このテーマには再生リストがありません。</div>'; return; }
   const nums = listNumbers();
-  $('urlInput').placeholder = 'URLを貼る（「マイリスト」に追加）';
+  paintAddPlaceholder();
   lists.forEach(l => {
     const h = document.createElement('div'); h.className = 'grouphead';
     h.textContent = nums[l.id] + '. ' + dispName(l) + '（' + (tracksAccessible(l) ? tracksOf(l).length : '🔒') + '）';
@@ -1330,6 +1336,18 @@ function jumpToAdded(p, kind){
   const land = kind === 'youtube' ? p : linkListFor(p.themeId);
   if (land) setView(land.id);
 }
+function addTargetList(){
+  if (S.addTarget === 'cur') return S.view.mode === 'theme' ? themeBaseList() : viewList();
+  return myList();
+}
+function paintAddTarget(){
+  document.querySelectorAll('[data-addtarget]').forEach(b => b.classList.toggle('on', (S.addTarget || 'my') === b.dataset.addtarget));
+}
+function paintAddPlaceholder(){
+  const p = addTargetList();
+  $('urlInput').placeholder = p ? 'URLを貼る（「' + dispName(p) + '」に追加）' : 'URLを貼る';
+}
+document.querySelectorAll('[data-addtarget]').forEach(b => b.onclick = () => { S.addTarget = b.dataset.addtarget; save(); paintAddTarget(); paintAddPlaceholder(); });
 async function addFromText(list, text){
   const vid = parseVideoId(text);
   if (vid) {
@@ -1357,7 +1375,7 @@ function showErr(text){
 }
 $('btnAdd').onclick = async () => {
   showErr('');
-  const p = myList();
+  const p = addTargetList();
   if (!p) { showErr('先に再生リストを作ってください。'); return; }
   const kind = await addFromText(p, $('urlInput').value);
   if (!kind) { showErr('URLとして読み取れませんでした。YouTubeのURLか、サイトのURLを貼ってください。'); return; }
@@ -1368,7 +1386,7 @@ $('btnAdd').onclick = async () => {
 $('urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnAdd').click(); });
 
 /* narrow screens: add via a bottom sheet instead of the small inline field */
-function sheetTarget(){ return myList(); }
+function sheetTarget(){ return addTargetList(); }
 $('btnAddOpen').onclick = () => {
   const p = sheetTarget();
   $('sheetTitle').textContent = 'URLを追加' + (p ? '（「' + dispName(p) + '」へ）' : '');
@@ -1404,7 +1422,7 @@ async function checkClipboard(){
     if (!text || text === clipOfferedFor) return;
     const vid = parseVideoId(text);
     if (!vid && !/^https?:\/\/\S+$/.test(text)) return;
-    const p = ORG ? paneBase(ORG.left) : myList();
+    const p = ORG ? paneBase(ORG.left) : addTargetList();
     if (!p) return;
     if (vid && tracksOf(p).some(t => t.videoId === vid)) return;
     if (!vid && S.lists.some(l => tracksOf(l).some(t => t.url === text))) return;
@@ -1425,7 +1443,7 @@ $('clipAdd').onclick = async () => {
   $('clipBar').classList.remove('open'); clipText = null;
   if (!text) return;
   if (ORG) { const p = paneBase(ORG.left); if (!p) return; SUPPRESS_VIEW_JUMP = true; await addFromText(p, text); SUPPRESS_VIEW_JUMP = false; return; }
-  const p = myList();
+  const p = addTargetList();
   if (p) { const kind = await addFromText(p, text); jumpToAdded(p, kind); }
 };
 $('clipClose').onclick = () => { $('clipBar').classList.remove('open'); clipText = null; };
@@ -1435,7 +1453,7 @@ document.addEventListener('paste', async e => {
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
   const text = (e.clipboardData || window.clipboardData).getData('text');
   if (ORG) { const p = paneBase(ORG.left); if (!p) return; SUPPRESS_VIEW_JUMP = true; const kind = await addFromText(p, text); SUPPRESS_VIEW_JUMP = false; if (kind) e.preventDefault(); return; }
-  const p = myList(); if (!p) return;
+  const p = addTargetList(); if (!p) return;
   const kind = await addFromText(p, text);
   if (kind) { e.preventDefault(); jumpToAdded(p, kind); }
 });
@@ -1444,7 +1462,7 @@ document.addEventListener('drop', async e => {
   e.preventDefault();
   const text = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
   if (ORG) { const p = paneBase(ORG.left); if (p) { SUPPRESS_VIEW_JUMP = true; await addFromText(p, text); SUPPRESS_VIEW_JUMP = false; } return; }
-  const p = myList(); if (!p) return;
+  const p = addTargetList(); if (!p) return;
   const kind = await addFromText(p, text);
   jumpToAdded(p, kind);
 });
@@ -1731,7 +1749,7 @@ function init(){
   /* validate view/play references after load or import */
   if (!viewList()) { const f = S.lists[0]; S.view.listId = f ? f.id : null; S.view.themeId = f ? f.themeId : (S.themes[0] ? S.themes[0].id : null); }
   if (S.play.listId && !playList()) { S.play.listId = null; S.play.trackId = null; }
-  paintRepeat(); paintShuffle(); paintMute();
+  paintRepeat(); paintShuffle(); paintMute(); paintAddTarget();
   renderLibrary();
   const t = playTrackObj() || (() => { const l = playList() || viewList(); return l && tracksOf(l)[0] ? { listId: l.id, track: tracksOf(l)[0] } : null; })();
   if (t) {
@@ -1835,6 +1853,7 @@ init();
 <div class="sheet" id="addSheet">
   <div class="sheetbox">
     <div class="sheettitle" id="sheetTitle">URLを追加</div>
+    <div class="addtarget"><span class="atlabel">追加先</span><button type="button" class="atbtn" data-addtarget="my">マイリスト</button><button type="button" class="atbtn" data-addtarget="cur">現在のリスト</button></div>
     <input type="text" id="sheetInput" placeholder="YouTubeのURLを貼る">
     <div class="sheetrow">
       <button class="btn ghost" id="sheetPaste">貼り付け</button>
