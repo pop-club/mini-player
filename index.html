@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ミニプレイヤー</title>
+<style>
+  :root{
+    --bg:#e9e7df; --panel:#f4f2ea; --ink:#22241f; --dim:#6f7268;
+    --deck:#101114; --deck2:#1a1b1f; --lcd:#39ff7a; --lcd-dim:#1d5c36;
+    --accent:#1f9d4d; --accent-ink:#fff; --line:#d8d5c9; --danger:#c0392b;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px 14px 48px}
+  .wrap{max-width:880px;margin:0 auto}
+  h1{font-size:15px;font-weight:600;margin:2px 0 12px;color:var(--ink)}
+  /* deck */
+  .deck{background:linear-gradient(180deg,var(--deck2),var(--deck));border-radius:16px;padding:14px 14px 10px;box-shadow:0 8px 24px rgba(0,0,0,.28)}
+  .stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden}
+  .stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  .stage .placeholder{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#9a9da3;font-size:13px;background:#000;text-align:center;padding:0 16px}
+  .lcd{margin-top:10px;background:#0a0f0b;border:1px solid #223026;border-radius:6px;padding:7px 10px;display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+  .lcd .title{color:var(--lcd);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lcd .time{color:var(--lcd);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;white-space:nowrap}
+  .seek{margin:10px 2px 2px}
+  .seek input[type=range]{width:100%;accent-color:var(--lcd)}
+  .controls{display:flex;align-items:center;gap:6px;padding:6px 2px 4px;flex-wrap:wrap}
+  .cbtn{background:transparent;border:0;color:#e8e9e4;width:40px;height:40px;border-radius:50%;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+  .cbtn:hover{background:#26272c}
+  .cbtn.on{color:var(--lcd)}
+  .cbtn.play{width:52px;height:52px;background:var(--lcd-dim);color:#dfffe9}
+  .cbtn.play:hover{background:#256b41}
+  .cbtn svg{width:22px;height:22px;fill:currentColor}
+  .cbtn.play svg{width:26px;height:26px}
+  .csep{width:1px;height:26px;background:#33343a;margin:0 4px}
+  .vol{display:flex;align-items:center;gap:6px;color:#c9cbc2;font-size:12px;margin-left:auto}
+  .vol input[type=range]{width:90px;accent-color:var(--lcd)}
+  .tbtn{background:#26272c;color:#e8e9e4;border:1px solid #3a3b41;border-radius:8px;padding:8px 12px;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .tbtn:hover{background:#303137}
+  .tbtn.on{color:var(--lcd);border-color:var(--lcd-dim)}
+  .tbtn svg{width:16px;height:16px;fill:currentColor}
+  .msg{display:none;margin:6px 2px 2px;font-size:12.5px;color:#ffb35c;line-height:1.5}
+  .msg a{color:#ffd9a0}
+  /* playlists */
+  .plbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:16px 0 4px}
+  .chip{background:var(--panel);border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:7px 14px;font-size:13.5px;cursor:pointer}
+  .chip.cur{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+  .chip .n{opacity:.75;font-size:12px;margin-left:4px}
+  .addlist{background:var(--panel);border:1.5px solid var(--accent);color:var(--accent);border-radius:999px;padding:7px 14px;font-size:13.5px;cursor:pointer;font-weight:600}
+  .plform{display:none;margin-top:10px;gap:8px}
+  .plform.open{display:flex}
+  .plform input{flex:1;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px;background:#fff}
+  .btn{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:9px 16px;font-size:14px;cursor:pointer;font-weight:600;white-space:nowrap}
+  .btn.ghost{background:var(--panel);color:var(--ink);border:1px solid var(--line);font-weight:400}
+  .btn.small{padding:6px 10px;font-size:12.5px}
+  .plhead{display:flex;align-items:center;gap:10px;margin:18px 0 8px}
+  .plhead h2{font-size:17px;margin:0}
+  .plhead .sp{margin-left:auto;display:flex;gap:6px}
+  .iconbtn{background:transparent;border:0;color:var(--dim);cursor:pointer;font-size:13px;padding:6px 8px;border-radius:6px}
+  .iconbtn:hover{background:#e0ded2;color:var(--ink)}
+  .iconbtn.danger:hover{color:var(--danger)}
+  .addrow{display:flex;gap:8px;margin:8px 0 14px}
+  .addrow input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px;background:#fff}
+  .err{display:none;color:var(--danger);font-size:13px;margin:-6px 0 10px}
+  .tracks{display:flex;flex-direction:column;gap:8px}
+  .track{display:flex;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer}
+  .track.cur{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+  .track img{width:86px;height:48px;object-fit:cover;border-radius:6px;background:#000;flex:none}
+  .track .meta{min-width:0;flex:1}
+  .track .t{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .track .a{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .track .ops{display:flex;gap:2px;flex:none}
+  .empty{color:var(--dim);font-size:13.5px;padding:14px 4px;line-height:1.7}
+  /* mini (in-page) */
+  .deck.mini{position:fixed;right:12px;bottom:12px;width:min(340px,calc(100vw - 24px));z-index:50;padding:8px}
+  .deck.mini .vol,.deck.mini .hide-in-mini{display:none}
+  .deck.mini .lcd .title{font-size:11.5px}
+  .deckspacer{display:none}
+  /* popout window: deck only */
+  body.popout{padding:0;background:#000}
+  body.popout .wrap{max-width:none}
+  body.popout h1,body.popout .belowdeck{display:none}
+  body.popout .deck{border-radius:0;min-height:100vh}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>ミニプレイヤー</h1>
+
+  <div class="deck" id="deck">
+    <div class="stage" id="stage">
+      <div class="placeholder" id="placeholder">小窓で再生中</div>
+    </div>
+    <div class="lcd"><div class="title" id="lcdTitle">—</div><div class="time" id="lcdTime">0:00 / 0:00</div></div>
+    <div class="seek"><input type="range" id="seek" min="0" max="1000" value="0"></div>
+    <div class="controls">
+      <button class="cbtn" id="btnPrev" title="前へ"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
+      <button class="cbtn play" id="btnPlay" title="再生／一時停止"><svg id="icoPlay" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg id="icoPause" viewBox="0 0 24 24" style="display:none"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
+      <button class="cbtn" id="btnNext" title="次へ"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
+      <div class="csep"></div>
+      <button class="cbtn" id="btnRepeat" title="リピート"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
+      <button class="cbtn" id="btnShuffle" title="シャッフル"><svg viewBox="0 0 24 24"><path d="M10.6 9.5 12 8.1 8.9 5H4v2h4.1l2.5 2.5zm3.8 5L12 12.1l-1.4 1.4 2.4 2.4-1.6 1.6H4v2h8.1l3.2-3.2 2.6 2.6H22v-2h-2.6l-5-5zM22 5h-4.1l-1.9 1.9 1.4 1.4L19 6.7V9h3V5z" transform="scale(0.92)"/></svg></button>
+      <div class="vol"><span>音量</span><input type="range" id="vol" min="0" max="100" value="80"></div>
+      <button class="tbtn hide-in-mini" id="btnMini" title="ページ内ミニ表示"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM6 6v12h12V6z" fill-rule="evenodd"/></svg>ミニ</button>
+      <button class="tbtn" id="btnPip" title="小窓（別ウィンドウ）で開く"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM5 7v10h16V7z" fill-rule="evenodd"/><path d="M12 11h7v5h-7z"/></svg>小窓</button>
+      <button class="tbtn" id="btnRestore" title="通常の大きさに戻す" style="display:none">戻す</button>
+    </div>
+    <div class="msg" id="msg"></div>
+  </div>
+  <div class="deckspacer" id="deckSpacer"></div>
+
+  <div class="belowdeck">
+    <div class="plbar" id="plbar"></div>
+    <div class="plform" id="plform">
+      <input type="text" id="plName" placeholder="リストの名前">
+      <button class="btn" id="plCreate">作る</button>
+      <button class="btn ghost" id="plCancel">やめる</button>
+    </div>
+
+    <div class="plhead">
+      <h2 id="plTitle">—</h2>
+      <div class="sp">
+        <button class="iconbtn" id="plRename">名前変更</button>
+        <button class="iconbtn danger" id="plDelete">削除</button>
+      </div>
+    </div>
+    <div class="addrow">
+      <input type="text" id="urlInput" placeholder="YouTubeのURLを貼る">
+      <button class="btn" id="btnAdd">＋ 追加</button>
+    </div>
+    <div class="err" id="addErr"></div>
+    <div class="tracks" id="tracks"></div>
+  </div>
+</div>
+<script>
+'use strict';
+/* ---------- state ---------- */
+const LS_KEY = 'miniplayer.v1';
+const $ = id => document.getElementById(id);
+const uid = () => Math.random().toString(36).slice(2, 10);
+
+function seedState(){
+  return {
+    playlists: [{
+      id: uid(), name: 'マイリスト',
+      tracks: [
+        { id: uid(), vid: 'qNAQhjnXM2I', title: 'Testing the Xi Gundam | Mobile Suit Gundam: Hathaway - Sorcery of Nymph Circe', author: 'Zaxsefei' },
+        { id: uid(), vid: 'aqz-KE-bpKQ', title: 'Big Buck Bunny', author: 'Blender Foundation' }
+      ]
+    }],
+    currentPlaylistId: null,
+    currentTrackId: null,
+    repeat: 'all',           // 'all' | 'one' | 'off'
+    shuffle: false,
+    volume: 80
+  };
+}
+function loadState(){
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) { const s = JSON.parse(raw); if (s && Array.isArray(s.playlists)) return s; }
+  } catch(e) {}
+  const s = seedState();
+  s.currentPlaylistId = s.playlists[0].id;
+  return s;
+}
+let S = loadState();
+if (!S.currentPlaylistId && S.playlists.length) S.currentPlaylistId = S.playlists[0].id;
+function save(){ try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch(e) {} }
+
+const curPlaylist = () => S.playlists.find(p => p.id === S.currentPlaylistId) || null;
+const curTrack = () => { const p = curPlaylist(); return p ? (p.tracks.find(t => t.id === S.currentTrackId) || null) : null; };
+
+/* ---------- playlists UI ---------- */
+function renderPlaylists(){
+  const bar = $('plbar'); bar.innerHTML = '';
+  S.playlists.forEach(p => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (p.id === S.currentPlaylistId ? ' cur' : '');
+    b.textContent = p.name;
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = p.tracks.length;
+    b.appendChild(n);
+    b.onclick = () => { S.currentPlaylistId = p.id; save(); renderAll(); };
+    bar.appendChild(b);
+  });
+  const add = document.createElement('button');
+  add.className = 'addlist'; add.textContent = '＋ リスト';
+  add.onclick = () => { $('plform').classList.add('open'); $('plName').focus(); };
+  bar.appendChild(add);
+
+  const p = curPlaylist();
+  $('plTitle').textContent = p ? p.name : '—';
+  renderTracks();
+}
+function renderTracks(){
+  const box = $('tracks'); box.innerHTML = '';
+  const p = curPlaylist();
+  if (!p) { box.innerHTML = '<div class="empty">まだリストがありません。「＋ リスト」から最初の再生リストを作ってください。</div>'; return; }
+  if (!p.tracks.length) { box.innerHTML = '<div class="empty">このリストは空です。YouTubeのURLを貼って曲を追加してください。</div>'; return; }
+  p.tracks.forEach((t, i) => {
+    const row = document.createElement('div');
+    row.className = 'track' + (t.id === S.currentTrackId ? ' cur' : '');
+    const img = document.createElement('img');
+    img.src = 'https://i.ytimg.com/vi/' + t.vid + '/hqdefault.jpg';
+    img.alt = '';
+    const meta = document.createElement('div'); meta.className = 'meta';
+    const tt = document.createElement('div'); tt.className = 't'; tt.textContent = t.title;
+    const aa = document.createElement('div'); aa.className = 'a'; aa.textContent = t.author || '';
+    meta.appendChild(tt); meta.appendChild(aa);
+    const ops = document.createElement('div'); ops.className = 'ops';
+    const mk = (label, title, fn) => {
+      const b = document.createElement('button'); b.className = 'iconbtn'; b.textContent = label; b.title = title;
+      b.onclick = e => { e.stopPropagation(); fn(); }; return b;
+    };
+    ops.appendChild(mk('↑', '上へ', () => moveTrack(i, -1)));
+    ops.appendChild(mk('↓', '下へ', () => moveTrack(i, 1)));
+    ops.appendChild(mk('✕', '削除', () => { p.tracks.splice(i, 1); if (S.currentTrackId === t.id) S.currentTrackId = null; save(); renderAll(); }));
+    row.appendChild(img); row.appendChild(meta); row.appendChild(ops);
+    row.onclick = () => playTrack(t.id, true);
+    box.appendChild(row);
+  });
+}
+function moveTrack(i, d){
+  const p = curPlaylist(); if (!p) return;
+  const j = i + d; if (j < 0 || j >= p.tracks.length) return;
+  const tmp = p.tracks[i]; p.tracks[i] = p.tracks[j]; p.tracks[j] = tmp;
+  save(); renderTracks();
+}
+function renderAll(){ renderPlaylists(); updateLcd(); }
+
+$('plCreate').onclick = () => {
+  const name = $('plName').value.trim() || 'リスト';
+  const p = { id: uid(), name, tracks: [] };
+  S.playlists.push(p); S.currentPlaylistId = p.id; S.currentTrackId = null;
+  $('plName').value = ''; $('plform').classList.remove('open');
+  save(); renderAll();
+};
+$('plCancel').onclick = () => { $('plform').classList.remove('open'); $('plName').value = ''; };
+$('plRename').onclick = () => {
+  const p = curPlaylist(); if (!p) return;
+  const name = prompt('リストの名前', p.name);
+  if (name && name.trim()) { p.name = name.trim(); save(); renderAll(); }
+};
+$('plDelete').onclick = () => {
+  const p = curPlaylist(); if (!p) return;
+  if (!confirm('リスト「' + p.name + '」を削除しますか？')) return;
+  S.playlists = S.playlists.filter(x => x.id !== p.id);
+  S.currentPlaylistId = S.playlists.length ? S.playlists[0].id : null;
+  S.currentTrackId = null;
+  save(); renderAll();
+};
+
+/* ---------- add track ---------- */
+function parseVideoId(text){
+  const s = (text || '').trim();
+  if (/^[\w-]{11}$/.test(s)) return s;
+  try {
+    const u = new URL(s);
+    if (u.hostname.includes('youtu.be')) return u.pathname.slice(1, 12);
+    const v = u.searchParams.get('v'); if (v) return v.slice(0, 11);
+    const m = u.pathname.match(/\/(embed|shorts|live)\/([\w-]{11})/); if (m) return m[2];
+  } catch(e) {}
+  const m = s.match(/([\w-]{11})/); return m ? m[1] : null;
+}
+$('btnAdd').onclick = async () => {
+  const err = $('addErr'); err.style.display = 'none';
+  const p = curPlaylist();
+  if (!p) { err.textContent = '先にリストを作ってください。'; err.style.display = 'block'; return; }
+  const vid = parseVideoId($('urlInput').value);
+  if (!vid) { err.textContent = 'YouTubeのURLとして読み取れませんでした。'; err.style.display = 'block'; return; }
+  let title = 'https://www.youtube.com/watch?v=' + vid, author = '';
+  try {
+    const r = await fetch('https://www.youtube.com/oembed?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + vid) + '&format=json');
+    if (r.ok) { const j = await r.json(); title = j.title || title; author = j.author_name || ''; }
+  } catch(e) {}
+  p.tracks.push({ id: uid(), vid, title, author });
+  $('urlInput').value = '';
+  save(); renderTracks();
+};
+$('urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnAdd').click(); });
+</script>
+<script>
+'use strict';
+/* ---------- player engine: plain embed + postMessage channel (no IFrame API script) ---------- */
+const stage = $('stage');
+const frame = document.createElement('iframe');
+frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+frame.referrerPolicy = 'strict-origin-when-cross-origin';
+frame.allowFullscreen = true;
+stage.appendChild(frame);
+
+let P = { ready:false, state:-1, time:0, dur:0, loadTimer:null, errorTimer:null };
+const isPopout = location.hash.startsWith('#popout');
+
+function showMsg(html){
+  const m = $('msg');
+  if (!html) { m.style.display = 'none'; m.innerHTML = ''; return; }
+  m.innerHTML = html; m.style.display = 'block';
+}
+function cmd(func, args){
+  try { frame.contentWindow.postMessage(JSON.stringify({ event:'command', func, args: args || [] }), '*'); } catch(e) {}
+}
+function startListening(){
+  try { frame.contentWindow.postMessage(JSON.stringify({ event:'listening', id:'miniplayer', channel:'widget' }), '*'); } catch(e) {}
+}
+frame.addEventListener('load', () => { startListening(); setTimeout(startListening, 600); });
+
+function embedUrl(vid, autoplay, startSec){
+  let u = 'https://www.youtube.com/embed/' + vid + '?enablejsapi=1&playsinline=1&rel=0&autoplay=' + (autoplay ? 1 : 0);
+  if (startSec && startSec > 0) u += '&start=' + Math.floor(startSec);
+  return u;
+}
+function loadVid(vid, opts){
+  opts = opts || {};
+  P.ready = false; P.state = -1; P.time = opts.start || 0; P.dur = 0;
+  frame.src = embedUrl(vid, !!opts.autoplay, opts.start || 0);
+  updateLcd(); updatePlayIcon();
+  clearTimeout(P.loadTimer);
+  P.loadTimer = setTimeout(() => {
+    if (!P.ready) {
+      const t = curTrack();
+      showMsg('プレイヤーを読み込めませんでした。通信環境を確認して、ページを開き直してください。' +
+        (t ? ' <a href="https://www.youtube.com/watch?v=' + t.vid + '" target="_blank" rel="noopener">YouTubeで開く</a>' : ''));
+    }
+  }, 12000);
+}
+function playTrack(trackId, autoplay){
+  const p = curPlaylist(); if (!p) return;
+  const t = p.tracks.find(x => x.id === trackId); if (!t) return;
+  S.currentTrackId = t.id; save();
+  showMsg('');
+  loadVid(t.vid, { autoplay: !!autoplay });
+  renderTracks(); updateLcd();
+}
+function togglePlay(){
+  const t = curTrack();
+  if (!t) { const p = curPlaylist(); if (p && p.tracks.length) playTrack(p.tracks[0].id, true); return; }
+  if (P.state === 1) cmd('pauseVideo'); else cmd('playVideo');
+}
+function step(d){
+  const p = curPlaylist(); if (!p || !p.tracks.length) return;
+  let i = p.tracks.findIndex(x => x.id === S.currentTrackId);
+  if (i < 0) i = 0;
+  let j;
+  if (S.shuffle && p.tracks.length > 1) {
+    do { j = Math.floor(Math.random() * p.tracks.length); } while (j === i);
+  } else {
+    j = i + d;
+    if (j >= p.tracks.length) { if (S.repeat === 'off' && d > 0) return; j = 0; }
+    if (j < 0) j = p.tracks.length - 1;
+  }
+  playTrack(p.tracks[j].id, true);
+}
+function onEnded(){
+  if (S.repeat === 'one') { cmd('seekTo', [0, true]); cmd('playVideo'); return; }
+  const p = curPlaylist(); if (!p) return;
+  const i = p.tracks.findIndex(x => x.id === S.currentTrackId);
+  if (S.repeat === 'off' && i >= p.tracks.length - 1 && !S.shuffle) { updatePlayIcon(); return; }
+  step(1);
+}
+window.addEventListener('message', e => {
+  let d; try { d = JSON.parse(e.data); } catch(err) { return; }
+  if (!d || !d.event) return;
+  if (d.event === 'onReady') {
+    P.ready = true; clearTimeout(P.loadTimer); showMsg('');
+    cmd('setVolume', [S.volume]);
+  }
+  if (d.event === 'infoDelivery' && d.info) {
+    if (typeof d.info.currentTime === 'number') P.time = d.info.currentTime;
+    if (typeof d.info.duration === 'number' && d.info.duration > 0) P.dur = d.info.duration;
+    if (typeof d.info.playerState === 'number') { P.state = d.info.playerState; updatePlayIcon(); }
+    updateLcd();
+  }
+  if (d.event === 'onStateChange') {
+    P.state = d.info; updatePlayIcon();
+    if (d.info === 0) onEnded();
+  }
+  if (d.event === 'onError') {
+    const t = curTrack();
+    showMsg('この動画は埋め込みで再生できませんでした。' +
+      (t ? ' <a href="https://www.youtube.com/watch?v=' + t.vid + '" target="_blank" rel="noopener">YouTubeで開く</a>' : '') +
+      ' 次の曲へ進みます。');
+    clearTimeout(P.errorTimer);
+    P.errorTimer = setTimeout(() => step(1), 2500);
+  }
+});
+
+/* ---------- controls ---------- */
+function fmt(s){ s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function updateLcd(){
+  const t = curTrack();
+  $('lcdTitle').textContent = t ? t.title : '—';
+  $('lcdTime').textContent = fmt(P.time) + ' / ' + fmt(P.dur);
+  const sk = $('seek');
+  if (document.activeElement !== sk) sk.value = P.dur > 0 ? Math.round(P.time / P.dur * 1000) : 0;
+}
+function updatePlayIcon(){
+  const playing = P.state === 1 || P.state === 3;
+  $('icoPlay').style.display = playing ? 'none' : '';
+  $('icoPause').style.display = playing ? '' : 'none';
+}
+$('btnPlay').onclick = togglePlay;
+$('btnNext').onclick = () => step(1);
+$('btnPrev').onclick = () => step(-1);
+$('seek').addEventListener('input', () => {
+  if (P.dur > 0) { const to = $('seek').value / 1000 * P.dur; cmd('seekTo', [to, true]); P.time = to; updateLcd(); }
+});
+$('vol').value = S.volume;
+$('vol').addEventListener('input', () => { S.volume = Number($('vol').value); save(); cmd('setVolume', [S.volume]); });
+function paintRepeat(){
+  const b = $('btnRepeat');
+  b.classList.toggle('on', S.repeat !== 'off');
+  b.title = 'リピート：' + (S.repeat === 'all' ? '全曲' : S.repeat === 'one' ? '1曲' : 'オフ');
+}
+$('btnRepeat').onclick = () => {
+  S.repeat = S.repeat === 'all' ? 'one' : S.repeat === 'one' ? 'off' : 'all';
+  save(); paintRepeat();
+};
+function paintShuffle(){ $('btnShuffle').classList.toggle('on', !!S.shuffle); $('btnShuffle').title = 'シャッフル：' + (S.shuffle ? 'オン' : 'オフ'); }
+$('btnShuffle').onclick = () => { S.shuffle = !S.shuffle; save(); paintShuffle(); };
+
+/* ---------- in-page mini ---------- */
+let miniOn = false;
+function setMini(on){
+  miniOn = on;
+  const deck = $('deck'), sp = $('deckSpacer');
+  if (on) { sp.style.height = deck.offsetHeight + 'px'; sp.style.display = 'block'; deck.classList.add('mini'); }
+  else { deck.classList.remove('mini'); sp.style.display = 'none'; }
+  $('btnMini').style.display = on ? 'none' : '';
+  $('btnRestore').style.display = on ? '' : 'none';
+}
+$('btnMini').onclick = () => setMini(true);
+$('btnRestore').onclick = () => setMini(false);
+
+/* ---------- pop-out: Document PiP first, separate window as fallback ---------- */
+function deckSnapshot(){
+  const t = curTrack();
+  return { vid: t ? t.vid : null, time: P.time, playing: P.state === 1 || P.state === 3 };
+}
+async function openPip(){
+  const snap = deckSnapshot();
+  if (!snap.vid) { showMsg('先に曲を選んでください。'); return; }
+  if ('documentPictureInPicture' in window) {
+    try {
+      const pip = await documentPictureInPicture.requestWindow({ width: 480, height: 340 });
+      document.querySelectorAll('style').forEach(st => {
+        const c = pip.document.createElement('style'); c.textContent = st.textContent; pip.document.head.appendChild(c);
+      });
+      const base = pip.document.createElement('style');
+      base.textContent = 'body{margin:0;background:#000}.deck{position:static!important;width:auto!important;border-radius:0!important}';
+      pip.document.head.appendChild(base);
+      const deck = $('deck'), sp = $('deckSpacer');
+      sp.style.height = deck.offsetHeight + 'px'; sp.style.display = 'block';
+      $('placeholder').style.display = 'flex';
+      pip.document.body.appendChild(deck);
+      loadVid(snap.vid, { autoplay: snap.playing, start: snap.time });
+      pip.addEventListener('pagehide', () => {
+        sp.parentNode.insertBefore(deck, sp);
+        sp.style.display = 'none';
+        $('placeholder').style.display = 'none';
+        const s2 = deckSnapshot();
+        loadVid(snap.vid, { autoplay: s2.playing, start: s2.time || snap.time });
+      });
+      showMsg('');
+      return;
+    } catch(e) { /* fall through to window pop-out */ }
+  }
+  const p = curPlaylist(); const t = curTrack();
+  const hash = '#popout&pl=' + (p ? p.id : '') + '&t=' + (t ? t.id : '') + '&sec=' + Math.floor(snap.time);
+  const w = window.open(location.pathname + hash, 'miniplayer-popout', 'width=480,height=360,popup=yes');
+  if (w) { cmd('pauseVideo'); showMsg('小窓を別ウィンドウで開きました。'); }
+  else showMsg('小窓を開けませんでした。ブラウザのポップアップ許可を確認するか、「ミニ」表示を使ってください。');
+}
+$('btnPip').onclick = openPip;
+
+/* ---------- init ---------- */
+function init(){
+  paintRepeat(); paintShuffle(); renderAll();
+  if (isPopout) {
+    document.body.classList.add('popout');
+    const m = location.hash.match(/t=([\w-]+)/), s = location.hash.match(/sec=(\d+)/);
+    const p = curPlaylist();
+    const t = (p && m) ? p.tracks.find(x => x.id === m[1]) : null;
+    if (t) { S.currentTrackId = t.id; loadVid(t.vid, { autoplay: true, start: s ? Number(s[1]) : 0 }); renderTracks(); updateLcd(); }
+    return;
+  }
+  const t = curTrack() || (curPlaylist() && curPlaylist().tracks[0]);
+  if (t) { S.currentTrackId = t.id; loadVid(t.vid, { autoplay: false }); renderTracks(); updateLcd(); }
+}
+init();
+</script>
+</body>
+</html>
