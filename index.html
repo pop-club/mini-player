@@ -75,6 +75,7 @@
   .orghead .sp{margin-left:auto;display:flex;gap:8px;align-items:center}
   .orgnote{font-size:11.5px;color:var(--dim)}
   .orgadd{margin-bottom:12px}
+  .orgfoot{display:flex;justify-content:flex-end;margin-top:12px}
   .orggrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
   .orgpane{border:1px solid var(--line);border-radius:10px;padding:10px;background:#191920;min-height:180px}
   .orgpane.dragover{outline:2px solid var(--green);outline-offset:-2px}
@@ -256,7 +257,7 @@
     <div class="libhead">
       <h2>ライブラリ</h2>
       <div class="sp">
-        <button class="btn ghost small" id="btnOrg">整理</button>
+        <button class="btn small" id="btnOrg">整理</button>
         <button class="btn ghost small" id="btnLibMenu">⋯</button>
         <input type="file" id="fileImport" accept="application/json,.json" style="display:none">
       </div>
@@ -294,7 +295,7 @@
   <section class="organizer" id="organizer">
     <div class="orghead">
       <h2>整理モード</h2>
-      <div class="sp"><span class="orgnote">ドラッグで移動 ／ Ctrl＋ドロップでコピー</span><button class="btn ghost small" id="btnOrgClose">終わる</button></div>
+      <div class="sp"><span class="orgnote">ドラッグで移動 ／ Ctrl＋ドロップでコピー</span><button class="btn small" id="btnOrgClose">終わる</button></div>
     </div>
     <div class="addrow orgadd">
       <input type="text" id="orgAddInput" placeholder="URLを貼る">
@@ -304,6 +305,7 @@
       <div class="orgpane" id="orgLeft"></div>
       <div class="orgpane" id="orgRight"></div>
     </div>
+    <div class="orgfoot"><button class="btn small" id="btnOrgClose2">整理を終わる</button></div>
   </section>
 </div>
 <div class="undo" id="undoToast">
@@ -805,6 +807,8 @@ function closeOrg(){
 }
 $('btnOrg').onclick = () => openOrg();
 $('btnOrgClose').onclick = () => closeOrg();
+$('btnOrgClose2').onclick = () => closeOrg();
+document.addEventListener('keydown', e => { if (ORG && e.key === 'Escape') closeOrg(); });
 function hideDropPanel(){ $('dropPanel').classList.remove('open'); }
 function closeMovePicker(){ $('movePicker').classList.remove('open'); }
 $('moveCancel').onclick = closeMovePicker;
