@@ -903,6 +903,7 @@ function fillOrgMenu(menu, v, pick){
       b.type = 'button';
       b.className = 'ddlist' + (v.mode !== 'theme' && v.listId === l.id ? ' ddrow cur' : '');
       b.textContent = nums[l.id] + '. ' + dispName(l) + '（' + (tracksAccessible(l) ? tracksOf(l).length : '🔒') + '）';
+      if (S.play.listId === l.id) { const eq = document.createElement('span'); eq.className = 'eq'; eq.innerHTML = '<i></i><i></i><i></i><i></i>'; b.appendChild(eq); }
       b.onclick = async () => { menu.classList.remove('open'); pick({ mode: 'list', themeId: th.id, listId: l.id }); if (l.locked && !UL.has(l.id)) await promptUnlock(l); };
       menu.appendChild(b);
     });
@@ -1181,6 +1182,7 @@ function renderSelect(){
       b.type = 'button';
       b.className = 'ddlist' + (S.view.mode !== 'theme' && S.view.listId === l.id ? ' ddrow cur' : '');
       b.textContent = nums[l.id] + '. ' + dispName(l) + '（' + (tracksAccessible(l) ? tracksOf(l).length : '🔒') + '）';
+      if (S.play.listId === l.id) { const eq = document.createElement('span'); eq.className = 'eq'; eq.innerHTML = '<i></i><i></i><i></i><i></i>'; b.appendChild(eq); }
       b.onclick = async () => { closeDd(); setView(l.id); if (l.locked && !UL.has(l.id)) await promptUnlock(l); };
       menu.appendChild(b);
     });
@@ -1770,6 +1772,8 @@ function fillMOrgMenu(){
       const b = document.createElement('button'); b.type = 'button';
       b.className = 'dditem' + (l.id === MORG.listId ? ' cur' : '');
       b.textContent = dispName(l) + (l.locked ? '（ロック中）' : '');
+      if (S.play.listId === l.id) { const eq = document.createElement('span'); eq.className = 'eq'; eq.innerHTML = '<i></i><i></i><i></i><i></i>'; b.appendChild(eq); }
+
       b.onclick = () => { menu.classList.remove('open'); if (!l.locked) { MORG.listId = l.id; MORG.sel.clear(); MORG.mode = 'pick'; renderMOrg(); } };
       menu.appendChild(b);
     });
