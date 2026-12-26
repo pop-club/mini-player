@@ -423,19 +423,40 @@ $('btnShuffle').onclick = () => { S.shuffle = !S.shuffle; save(); paintShuffle()
 
 
 /* ---------- compact (window-shrink) mode ---------- */
-function setCompact(on){
-  document.body.classList.toggle('compact', on);
+function paintCompactBtns(){
+  const on = document.body.classList.contains('compact');
   $('btnCompact').style.display = on ? 'none' : '';
   $('btnExpand').style.display = on ? '' : 'none';
-  showMsg(on ? '縮小モード。ブラウザのウィンドウ自体を小さくして、画面の隅に置いてください。' : '');
 }
-$('btnCompact').onclick = () => setCompact(true);
-$('btnExpand').onclick = () => setCompact(false);
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('compact')) setCompact(false); });
+function setCompact(on){
+  document.body.classList.toggle('compact', on);
+  paintCompactBtns();
+  showMsg(on ? '縮小モード。ウィンドウを小さくして、画面の隅に置いてください。' : '');
+}
+$('btnCompact').onclick = () => {
+  const p = curPlaylist(); const t = curTrack();
+  const hash = '#compact&t=' + (t ? t.id : '') + '&sec=' + Math.floor(P.time);
+  const w = window.open(location.pathname + hash, 'miniplayer-compact', 'width=480,height=340,popup=yes');
+  if (w) { cmd('pauseVideo'); showMsg('小さいウィンドウで開きました。'); }
+  else setCompact(true);
+};
+$('btnExpand').onclick = () => {
+  if (window.opener) { window.resizeTo(1120, 760); }
+  setCompact(false);
+};
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('compact') && !window.opener) setCompact(false); });
 
 /* ---------- init ---------- */
 function init(){
   paintRepeat(); paintShuffle(); renderAll();
+  if (location.hash.startsWith('#compact')) {
+    document.body.classList.add('compact'); paintCompactBtns();
+    const m = location.hash.match(/t=([\w-]+)/), s = location.hash.match(/sec=(\d+)/);
+    const p = curPlaylist();
+    const t = (p && m) ? p.tracks.find(x => x.id === m[1]) : null;
+    if (t) { S.currentTrackId = t.id; loadVid(t.vid, { autoplay: true, start: s ? Number(s[1]) : 0 }); renderTracks(); updateLcd(); }
+    return;
+  }
   const t = curTrack() || (curPlaylist() && curPlaylist().tracks[0]);
   if (t) { S.currentTrackId = t.id; loadVid(t.vid, { autoplay: false }); renderTracks(); updateLcd(); }
 }
