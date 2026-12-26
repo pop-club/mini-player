@@ -75,17 +75,10 @@
   .track .ops{display:flex;flex-direction:column;gap:0;flex:none}
   .track .ops .iconbtn{padding:3px 6px;font-size:11px}
   .empty{color:var(--dim);font-size:13px;padding:12px 2px;line-height:1.7}
-  /* theater mode */
-  body.theater .layout{grid-template-columns:minmax(0,1fr);max-width:none}
-  body.theater .maincol{--tw:min(100%,calc((100dvh - 190px)*16/9));display:flex;flex-direction:column;align-items:center}
-  body.theater .stage{width:var(--tw)}
-  body.theater .deck{width:var(--tw)}
-  body.theater .rail{max-width:960px;margin:0 auto;width:100%}
-  /* bar mode (windowshade): LCD + transport only */
-  body.bar header,body.bar .rail,body.bar .stage,body.bar .seekrow,body.bar .msg{display:none}
-  body.bar .layout{grid-template-columns:minmax(0,1fr);max-width:none;padding:6px}
+  /* bar mode: no video, deck + playlist stacked (window shrinks to this) */
+  body.bar header,body.bar .stage{display:none}
+  body.bar .layout{grid-template-columns:minmax(0,1fr);max-width:none;padding:8px}
   body.bar .deck{margin-top:0}
-  body.bar .vol,body.bar #btnRepeat,body.bar #btnShuffle{display:none}
 </style>
 </head>
 <body>
@@ -107,7 +100,6 @@
         <button class="dbtn" id="btnShuffle" title="シャッフル"><svg viewBox="0 0 24 24"><path d="M10.6 9.5 12 8.1 8.9 5H4v2h4.1l2.5 2.5zm3.8 5L12 12.1l-1.4 1.4 2.4 2.4-1.6 1.6H4v2h8.1l3.2-3.2 2.6 2.6H22v-2h-2.6l-5-5zM22 5h-4.1l-1.9 1.9 1.4 1.4L19 6.7V9h3V5z" transform="scale(0.92)"/></svg></button>
         <div class="vol"><span>音量</span><input type="range" id="vol" min="0" max="100" value="80"></div>
         <button class="tbtn" id="btnBar" title="バーだけの形にする">バー</button>
-        <button class="tbtn" id="btnMode" title="シアターモード切替">シアター</button>
       </div>
       <div class="msg" id="msg"></div>
     </div>
@@ -425,21 +417,12 @@ function paintShuffle(){ $('btnShuffle').classList.toggle('on', !!S.shuffle); $(
 $('btnShuffle').onclick = () => { S.shuffle = !S.shuffle; save(); paintShuffle(); };
 
 
-/* ---------- modes: theater / bar (windowshade) ---------- */
+/* ---------- bar mode ---------- */
 function paintModeBtns(){
-  const th = document.body.classList.contains('theater'), br = document.body.classList.contains('bar');
-  $('btnMode').textContent = th ? '通常モード' : 'シアター';
-  $('btnBar').textContent = br ? '戻す' : 'バー';
+  $('btnBar').textContent = document.body.classList.contains('bar') ? '戻す' : 'バー';
 }
-function setMode(name){
-  const has = document.body.classList.contains(name);
-  document.body.classList.remove('theater', 'bar');
-  if (!has) document.body.classList.add(name);
-  paintModeBtns();
-}
-$('btnMode').onclick = () => setMode('theater');
-$('btnBar').onclick = () => setMode('bar');
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { document.body.classList.remove('theater', 'bar'); paintModeBtns(); } });
+$('btnBar').onclick = () => { document.body.classList.toggle('bar'); paintModeBtns(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { document.body.classList.remove('bar'); paintModeBtns(); } });
 
 /* ---------- init ---------- */
 function init(){
