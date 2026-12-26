@@ -1414,7 +1414,7 @@ function embedUrl(vid, autoplay, startSec){
 function loadVid(vid, title, opts){
   opts = opts || {};
   NP = { vid, title: title || '' };
-  P.ready = false; P.state = -1; P.time = opts.start || 0; P.dur = 0;
+  P.ready = false; P.state = -1; P.time = opts.start || 0; P.dur = 0; P.loadSeq = (P.loadSeq || 0) + 1;
   frame.src = embedUrl(vid, !!opts.autoplay, opts.start || 0);
   updateLcd(); updatePlayIcon(); updatePbInfo();
   clearTimeout(P.loadTimer);
@@ -1493,6 +1493,9 @@ function step(d){
   setCurrent(q[j].listId, q[j].track.id, true);
 }
 function onEnded(){
+  const ekey = S.play.trackId + '@' + (P.loadSeq || 0);
+  if (P.lastEndedKey === ekey) return;
+  P.lastEndedKey = ekey;
   if (S.repeat === 'one') { cmd('seekTo', [0, true]); cmd('playVideo'); return; }
   const q = playQueue(); if (!q.length) return;
   const i = q.findIndex(x => x.track.id === S.play.trackId && x.listId === S.play.listId);
@@ -1512,15 +1515,18 @@ window.addEventListener('message', e => {
     if (typeof d.info.currentTime === 'number') P.time = d.info.currentTime;
     if (typeof d.info.duration === 'number' && d.info.duration > 0) P.dur = d.info.duration;
     if (typeof d.info.playerState === 'number') {
+      const prev = P.state;
       P.state = d.info.playerState; updatePlayIcon();
-      if (P.state === 1) ERRORS = 0;
+      if (P.state === 1) { ERRORS = 0; P.lastEndedKey = null; }
+      if (P.state === 0 && prev !== 0) onEnded();
     }
     updateLcd();
   }
   if (d.event === 'onStateChange') {
+    const prev = P.state;
     P.state = d.info; updatePlayIcon();
-    if (d.info === 1) ERRORS = 0;
-    if (d.info === 0) onEnded();
+    if (d.info === 1) { ERRORS = 0; P.lastEndedKey = null; }
+    if (d.info === 0 && prev !== 0) onEnded();
   }
   if (d.event === 'onError') {
     ERRORS++;
