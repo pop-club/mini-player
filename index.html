@@ -349,6 +349,12 @@ const themeById = id => S.themes.find(t => t.id === id) || null;
 const listById = id => S.lists.find(l => l.id === id) || null;
 const viewList = () => listById(S.view.listId);
 const playList = () => listById(S.play.listId);
+/* in theme view, additions land in one base list: the last-viewed list of the theme, else its first list */
+function themeBaseList(){
+  const lists = S.lists.filter(l => l.themeId === S.view.themeId);
+  if (!lists.length) return null;
+  return lists.find(l => l.id === S.view.listId) || lists.find(l => l.kind !== 'links' && tracksAccessible(l)) || lists[0];
+}
 /* the playback queue for the current scope: one list / a whole theme / everything.
    theme and all scopes flow through YouTube tracks only (links lists stay out). */
 function playQueue(){
@@ -660,7 +666,6 @@ function paintPlhead(mode, p){
   $('plRename').style.display = themeMode ? 'none' : '';
   $('plDelete').style.display = themeMode ? 'none' : '';
   $('plPlayTheme').style.display = themeMode ? '' : 'none';
-  document.querySelector('.addrow').style.display = themeMode ? 'none' : '';
   if (!themeMode) paintLockBtn(p);
 }
 function renderTracks(){
@@ -668,6 +673,7 @@ function renderTracks(){
   if (S.view.mode === 'theme') { renderThemeTracks(box); return; }
   const p = viewList();
   $('plTitle').textContent = p ? dispName(p) : '—';
+  $('urlInput').placeholder = 'YouTubeのURLを貼る';
   paintPlhead('list', p);
   if (!p) { box.innerHTML = '<div class="empty">まだリストがありません。左のテーマの「＋」から最初の再生リストを作ってください。</div>'; return; }
   if (p.locked && !UL.has(p.id)) {
@@ -690,9 +696,14 @@ function renderThemeTracks(box){
   if (!th) { box.innerHTML = '<div class="empty">テーマがありません。</div>'; return; }
   const lists = S.lists.filter(l => l.themeId === th.id);
   if (!lists.length) { box.innerHTML = '<div class="empty">このテーマにはリストがありません。テーマの「＋」から作ってください。</div>'; return; }
+  const base = themeBaseList();
+  $('urlInput').placeholder = 'URLを貼る（「' + (base ? dispName(base) : '') + '」に追加）';
   lists.forEach(l => {
     const h = document.createElement('div'); h.className = 'grouphead';
-    h.textContent = dispName(l) + '（' + (tracksAccessible(l) ? tracksOf(l).length : '🔒') + '）';
+    h.textContent = dispName(l) + '（' + (tracksAccessible(l) ? tracksOf(l).length : '🔒') + '）' + (base && l.id === base.id ? ' ・ 追加先' : '');
+    h.title = '追加先にする';
+    h.style.cursor = 'pointer';
+    h.onclick = () => { S.view.listId = l.id; save(); renderLibrary(); };
     box.appendChild(h);
     if (l.locked && !UL.has(l.id)) {
       const d = document.createElement('div'); d.className = 'empty';
@@ -708,20 +719,6 @@ function renderThemeTracks(box){
       box.appendChild(d);
     }
     trs.forEach((t, i) => box.appendChild(buildTrackRow(l, t, i)));
-    const ar = document.createElement('div'); ar.className = 'addrow';
-    const inp = document.createElement('input'); inp.type = 'text';
-    inp.placeholder = 'URLを貼って「' + dispName(l) + '」に追加';
-    const btn = document.createElement('button'); btn.className = 'btn small'; btn.textContent = '＋ 追加';
-    const go = async () => {
-      showErr('');
-      const kind = await addFromText(l, inp.value);
-      if (!kind) { showErr('URLとして読み取れませんでした。'); return; }
-      if (kind === 'locked') { showErr('リンク集がロック中です。先にロックを外してください。'); return; }
-      inp.value = '';
-    };
-    btn.onclick = go;
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-    ar.appendChild(inp); ar.appendChild(btn); box.appendChild(ar);
   });
 }
 function renderBackup(){
@@ -893,7 +890,7 @@ function showErr(text){
 }
 $('btnAdd').onclick = async () => {
   showErr('');
-  const p = viewList();
+  const p = S.view.mode === 'theme' ? themeBaseList() : viewList();
   if (!p) { showErr('先にリストを作ってください。'); return; }
   const kind = await addFromText(p, $('urlInput').value);
   if (!kind) { showErr('URLとして読み取れませんでした。YouTubeのURLか、サイトのURLを貼ってください。'); return; }
@@ -928,7 +925,7 @@ async function checkClipboard(){
   } catch(e) {}
 }
 $('clipAdd').onclick = async () => {
-  const p = viewList(); const text = clipText;
+  const p = S.view.mode === 'theme' ? themeBaseList() : viewList(); const text = clipText;
   $('clipBar').classList.remove('open'); clipText = null;
   if (p && text) await addFromText(p, text);
 };
@@ -946,7 +943,7 @@ document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', async e => {
   e.preventDefault();
   const text = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
-  const p = S.view.mode === 'theme' ? normalListFor(S.view.themeId) : viewList(); if (!p) return;
+  const p = S.view.mode === 'theme' ? themeBaseList() : viewList(); if (!p) return;
   await addFromText(p, text);
 });
 
