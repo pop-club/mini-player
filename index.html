@@ -6,46 +6,43 @@
 <title>ミニプレイヤー</title>
 <style>
   :root{
-    --bg:#0e0f11; --panel:#17181b; --panel2:#1f2024; --line:#26272c;
-    --ink:#f5f5f4; --dim:#9a9da3; --accent:#3ea6ff; --danger:#ff6b5e;
+    --bg:#141419; --panel:#1f1f26; --panel2:#26262f; --line:#33333d;
+    --ink:#e8e8ea; --dim:#9a9da3; --lcd:#59e389; --danger:#ff6b5e; --accent:#59e389;
   }
   *{box-sizing:border-box}
   html,body{margin:0;padding:0}
   body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
-  header{display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid var(--line)}
-  header .logo{font-size:15px;font-weight:700;letter-spacing:.02em}
-  header .sub{font-size:12px;color:var(--dim)}
-  .layout{display:grid;grid-template-columns:minmax(0,1fr) 348px;gap:0;align-items:start;max-width:1440px;margin:0 auto}
+  header{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid #000;background:#101014}
+  header .logo{font-size:14px;font-weight:700;letter-spacing:.04em}
+  header .sub{font-size:11.5px;color:var(--dim)}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 348px;gap:14px;align-items:start;max-width:1280px;margin:0 auto;padding:14px}
   @media (max-width:920px){.layout{grid-template-columns:minmax(0,1fr)}}
-  /* watch module */
-  .watch{padding:18px 18px 8px}
-  .stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden}
+  @media (max-width:640px){.layout{padding:8px;gap:10px}header{padding:8px 10px}}
+  .stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;border:1px solid #000;box-shadow:0 4px 18px rgba(0,0,0,.45)}
   .stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-  .vtitle{display:flex;align-items:baseline;gap:14px;margin:14px 2px 2px}
-  .vtitle .t{font-size:16.5px;font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .vtitle .time{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
-  .seek{margin:8px 2px 0}
-  .seek input[type=range]{width:100%;accent-color:var(--accent);height:20px}
-  .controls{display:flex;align-items:center;gap:4px;padding:4px 0 8px;flex-wrap:wrap}
-  .cbtn{background:transparent;border:0;color:var(--ink);width:40px;height:40px;border-radius:50%;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
-  .cbtn:hover{background:var(--panel2)}
-  .cbtn.on{color:var(--accent)}
-  .cbtn.play{width:50px;height:50px;background:var(--ink);color:#000}
-  .cbtn.play:hover{background:#d9d9d6}
-  .cbtn svg{width:22px;height:22px;fill:currentColor}
-  .cbtn.play svg{width:25px;height:25px}
-  .csep{width:1px;height:24px;background:var(--line);margin:0 6px}
-  .vol{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:12px;margin-left:auto}
-  .vol input[type=range]{width:84px;accent-color:var(--accent)}
-  .tbtn{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-  .tbtn:hover{border-color:#3a3b41}
-  .tbtn svg{width:16px;height:16px;fill:currentColor}
-  .msg{display:none;margin:4px 2px 8px;font-size:12.5px;color:#ffb35c;line-height:1.6}
+  /* Winamp-style deck */
+  .deck{margin-top:12px;background:linear-gradient(180deg,#34343f,#22222b);border:1px solid #000;border-radius:10px;padding:10px 12px 12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 4px 14px rgba(0,0,0,.4)}
+  .lcd{display:flex;align-items:center;gap:12px;background:#000;border:1px solid #000;border-radius:4px;box-shadow:inset 0 0 0 1px #2c2c33,inset 0 2px 8px rgba(0,0,0,.9);color:var(--lcd);font-family:"Courier New",ui-monospace,monospace;padding:7px 10px}
+  .lcd .t{font-size:13.5px;font-weight:700;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.03em}
+  .lcd .time{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .seekrow{margin-top:8px}
+  .seekrow input[type=range]{width:100%;accent-color:var(--lcd);height:18px}
+  .transport{display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap}
+  .dbtn{background:linear-gradient(180deg,#4a4a58,#2e2e39);border:1px solid #101014;color:#e8e8ea;width:38px;height:30px;border-radius:5px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+  .dbtn:hover{filter:brightness(1.15)}
+  .dbtn.on{color:var(--lcd);box-shadow:inset 0 2px 6px rgba(0,0,0,.6)}
+  .dbtn.play{width:48px}
+  .dbtn svg{width:16px;height:16px;fill:currentColor}
+  .dbtn.play svg{width:19px;height:19px}
+  .tbtn{background:linear-gradient(180deg,#4a4a58,#2e2e39);border:1px solid #101014;color:#e8e8ea;height:30px;padding:0 11px;border-radius:5px;font-size:12px;cursor:pointer;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+  .tbtn:hover{filter:brightness(1.15)}
+  .vol{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:11.5px;margin-left:auto}
+  .vol input[type=range]{width:84px;accent-color:var(--lcd)}
+  .msg{display:none;margin-top:8px;font-size:12.5px;color:#ffb35c;line-height:1.6}
   .msg a{color:#ffd9a0}
-  /* rail */
-  .rail{border-left:1px solid var(--line);padding:18px 16px 40px;min-height:60vh}
-  @media (max-width:920px){.rail{border-left:0;border-top:1px solid var(--line)}}
-  .rail h2{font-size:13px;color:var(--dim);font-weight:600;margin:0 0 10px;letter-spacing:.06em}
+  /* playlist rail */
+  .rail{background:var(--panel);border:1px solid #000;border-radius:10px;padding:14px 14px 30px}
+  .rail h2{font-size:12px;color:var(--dim);font-weight:600;margin:0 0 10px;letter-spacing:.08em}
   .plbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
   .chip{background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:7px 13px;font-size:13px;cursor:pointer}
   .chip.cur{background:var(--ink);color:#000;border-color:var(--ink);font-weight:700}
@@ -53,7 +50,7 @@
   .addlist{background:transparent;border:1.5px solid var(--accent);color:var(--accent);border-radius:999px;padding:6px 13px;font-size:13px;cursor:pointer;font-weight:600}
   .plform{display:none;margin:10px 0 4px;gap:8px}
   .plform.open{display:flex}
-  .plform input{flex:1;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px;background:var(--panel);color:var(--ink);min-width:0}
+  .plform input{flex:1;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px;background:#141419;color:var(--ink);min-width:0}
   .btn{background:var(--ink);color:#000;border:0;border-radius:8px;padding:9px 15px;font-size:13.5px;cursor:pointer;font-weight:700;white-space:nowrap}
   .btn.ghost{background:var(--panel2);color:var(--ink);border:1px solid var(--line);font-weight:400}
   .plhead{display:flex;align-items:center;gap:8px;margin:16px 0 6px}
@@ -63,51 +60,57 @@
   .iconbtn:hover{background:var(--panel2);color:var(--ink)}
   .iconbtn.danger:hover{color:var(--danger)}
   .addrow{display:flex;gap:8px;margin:8px 0 6px}
-  .addrow input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:13.5px;background:var(--panel);color:var(--ink);min-width:0}
+  .addrow input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:13.5px;background:#141419;color:var(--ink);min-width:0}
   .err{display:none;color:var(--danger);font-size:12.5px;margin:2px 0 8px}
   .tracks{display:flex;flex-direction:column;gap:6px;margin-top:10px}
   .track{display:flex;gap:10px;align-items:center;border-radius:10px;padding:7px 8px;cursor:pointer;border:1px solid transparent}
-  .track:hover{background:var(--panel)}
-  .track.cur{background:var(--panel);border-color:var(--line)}
+  .track:hover{background:var(--panel2)}
+  .track.cur{background:var(--panel2);border-color:var(--line)}
   .track.cur .t{color:var(--accent)}
   .track img{width:96px;height:54px;object-fit:cover;border-radius:7px;background:#000;flex:none}
+  @media (max-width:640px){.track img{width:80px;height:45px}}
   .track .meta{min-width:0;flex:1}
   .track .t{font-size:13px;font-weight:600;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .track .a{font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
   .track .ops{display:flex;flex-direction:column;gap:0;flex:none}
   .track .ops .iconbtn{padding:3px 6px;font-size:11px}
   .empty{color:var(--dim);font-size:13px;padding:12px 2px;line-height:1.7}
-
-  /* theater mode: video takes the full width */
+  /* theater mode */
   body.theater .layout{grid-template-columns:minmax(0,1fr);max-width:none}
-  body.theater .watch{--tw:min(100%,calc((100dvh - 165px)*16/9));display:flex;flex-direction:column;align-items:center;padding:12px 12px 4px}
+  body.theater .maincol{--tw:min(100%,calc((100dvh - 190px)*16/9));display:flex;flex-direction:column;align-items:center}
   body.theater .stage{width:var(--tw)}
-  body.theater .vtitle,body.theater .seek,body.theater .controls{width:var(--tw)}
-  body.theater .rail{border-left:0;border-top:1px solid var(--line);max-width:960px;margin:0 auto;width:100%}
+  body.theater .deck{width:var(--tw)}
+  body.theater .rail{max-width:960px;margin:0 auto;width:100%}
+  /* bar mode (windowshade): LCD + transport only */
+  body.bar header,body.bar .rail,body.bar .stage,body.bar .seekrow,body.bar .msg{display:none}
+  body.bar .layout{grid-template-columns:minmax(0,1fr);max-width:none;padding:6px}
+  body.bar .deck{margin-top:0}
+  body.bar .vol,body.bar #btnRepeat,body.bar #btnShuffle{display:none}
 </style>
 </head>
 <body>
 <header>
-  <div class="logo">ミニプレイヤー</div>
+  <div class="logo">MINI PLAYER</div>
   <div class="sub">YouTube 再生リスト</div>
 </header>
 <div class="layout">
-  <div class="watch" id="deck">
-    <div class="stage" id="stage">
+  <div class="maincol">
+    <div class="stage" id="stage"></div>
+    <div class="deck" id="deck">
+      <div class="lcd"><div class="t" id="lcdTitle">—</div><div class="time" id="lcdTime">0:00 / 0:00</div></div>
+      <div class="seekrow"><input type="range" id="seek" min="0" max="1000" value="0"></div>
+      <div class="transport">
+        <button class="dbtn" id="btnPrev" title="前へ"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
+        <button class="dbtn play" id="btnPlay" title="再生／一時停止"><svg id="icoPlay" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg id="icoPause" viewBox="0 0 24 24" style="display:none"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
+        <button class="dbtn" id="btnNext" title="次へ"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
+        <button class="dbtn" id="btnRepeat" title="リピート"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
+        <button class="dbtn" id="btnShuffle" title="シャッフル"><svg viewBox="0 0 24 24"><path d="M10.6 9.5 12 8.1 8.9 5H4v2h4.1l2.5 2.5zm3.8 5L12 12.1l-1.4 1.4 2.4 2.4-1.6 1.6H4v2h8.1l3.2-3.2 2.6 2.6H22v-2h-2.6l-5-5zM22 5h-4.1l-1.9 1.9 1.4 1.4L19 6.7V9h3V5z" transform="scale(0.92)"/></svg></button>
+        <div class="vol"><span>音量</span><input type="range" id="vol" min="0" max="100" value="80"></div>
+        <button class="tbtn" id="btnBar" title="バーだけの形にする">バー</button>
+        <button class="tbtn" id="btnMode" title="シアターモード切替">シアター</button>
+      </div>
+      <div class="msg" id="msg"></div>
     </div>
-    <div class="vtitle"><div class="t" id="lcdTitle">—</div><div class="time" id="lcdTime">0:00 / 0:00</div></div>
-    <div class="seek"><input type="range" id="seek" min="0" max="1000" value="0"></div>
-    <div class="controls">
-      <button class="cbtn" id="btnPrev" title="前へ"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
-      <button class="cbtn play" id="btnPlay" title="再生／一時停止"><svg id="icoPlay" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg id="icoPause" viewBox="0 0 24 24" style="display:none"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
-      <button class="cbtn" id="btnNext" title="次へ"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
-      <div class="csep"></div>
-      <button class="cbtn" id="btnRepeat" title="リピート"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
-      <button class="cbtn" id="btnShuffle" title="シャッフル"><svg viewBox="0 0 24 24"><path d="M10.6 9.5 12 8.1 8.9 5H4v2h4.1l2.5 2.5zm3.8 5L12 12.1l-1.4 1.4 2.4 2.4-1.6 1.6H4v2h8.1l3.2-3.2 2.6 2.6H22v-2h-2.6l-5-5zM22 5h-4.1l-1.9 1.9 1.4 1.4L19 6.7V9h3V5z" transform="scale(0.92)"/></svg></button>
-      <div class="vol"><span>音量</span><input type="range" id="vol" min="0" max="100" value="80"></div>
-      <button class="tbtn" id="btnMode" title="シアターモード切替">シアター</button>
-    </div>
-    <div class="msg" id="msg"></div>
   </div>
   <aside class="rail">
     <h2>再生リスト</h2>
@@ -133,6 +136,7 @@
   </aside>
 </div>
 <script>
+
 'use strict';
 /* ---------- state ---------- */
 const LS_KEY = 'miniplayer.v1';
@@ -278,8 +282,10 @@ $('btnAdd').onclick = async () => {
   save(); renderTracks();
 };
 $('urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnAdd').click(); });
+
 </script>
 <script>
+
 'use strict';
 /* ---------- player engine: plain embed + postMessage channel (no IFrame API script) ---------- */
 const stage = $('stage');
@@ -419,13 +425,21 @@ function paintShuffle(){ $('btnShuffle').classList.toggle('on', !!S.shuffle); $(
 $('btnShuffle').onclick = () => { S.shuffle = !S.shuffle; save(); paintShuffle(); };
 
 
-/* ---------- theater mode ---------- */
-function setTheater(on){
-  document.body.classList.toggle('theater', on);
-  $('btnMode').textContent = on ? '通常モード' : 'シアター';
+/* ---------- modes: theater / bar (windowshade) ---------- */
+function paintModeBtns(){
+  const th = document.body.classList.contains('theater'), br = document.body.classList.contains('bar');
+  $('btnMode').textContent = th ? '通常モード' : 'シアター';
+  $('btnBar').textContent = br ? '戻す' : 'バー';
 }
-$('btnMode').onclick = () => setTheater(!document.body.classList.contains('theater'));
-document.addEventListener('keydown', e => { if (e.key === 'Escape') setTheater(false); });
+function setMode(name){
+  const has = document.body.classList.contains(name);
+  document.body.classList.remove('theater', 'bar');
+  if (!has) document.body.classList.add(name);
+  paintModeBtns();
+}
+$('btnMode').onclick = () => setMode('theater');
+$('btnBar').onclick = () => setMode('bar');
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { document.body.classList.remove('theater', 'bar'); paintModeBtns(); } });
 
 /* ---------- init ---------- */
 function init(){
@@ -434,6 +448,7 @@ function init(){
   if (t) { S.currentTrackId = t.id; loadVid(t.vid, { autoplay: false }); renderTracks(); updateLcd(); }
 }
 init();
+
 </script>
 </body>
 </html>
