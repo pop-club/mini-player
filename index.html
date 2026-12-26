@@ -23,7 +23,7 @@
   }
   /* very wide (maximized): YouTube form — video left, playlist right, deck under the video */
   @media (min-width:1200px){
-    .wrap{max-width:1680px;grid-template-columns:minmax(0,1fr) 440px;grid-template-areas:'stage lib' 'deck lib'}
+    .wrap{max-width:1680px;grid-template-columns:minmax(0,1fr) 440px;grid-template-areas:'stage lib' 'deck lib';grid-template-rows:auto 1fr}
     .library{position:sticky;top:14px;max-height:calc(100vh - 28px);overflow:auto}
     .library .libbody{grid-template-columns:minmax(0,1fr)}
     .library .libside{display:none}
