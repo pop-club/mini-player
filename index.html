@@ -140,7 +140,7 @@
       <button class="tbtn" id="btnSkipLink" title="自動送りでリンク型を飛ばす">リンク</button>
       <button class="tbtn" id="btnPin" title="スクロールしても動画を上に残す">固定</button>
       <div class="vol"><span>音量</span><input type="range" id="vol" min="0" max="100" value="80"></div>
-      <button class="tbtn" id="btnBar" title="バーだけの形にする">バー</button>
+      <button class="tbtn" id="btnBar" title="デッキだけの形にする">デッキ</button>
     </div>
     <div class="msg" id="msg"></div>
     <div class="linkwait" id="linkWait">
@@ -1008,7 +1008,7 @@ $('btnPin').onclick = () => { S.settings.pin = !S.settings.pin; save(); paintPin
 
 /* bar mode */
 function paintModeBtns(){
-  $('btnBar').textContent = document.body.classList.contains('bar') ? '戻す' : 'バー';
+  $('btnBar').textContent = document.body.classList.contains('bar') ? '戻す' : 'デッキ';
 }
 $('btnBar').onclick = () => { document.body.classList.toggle('bar'); paintModeBtns(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { document.body.classList.remove('bar'); paintModeBtns(); } });
