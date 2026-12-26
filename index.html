@@ -13,6 +13,8 @@
   html,body{margin:0;padding:0}
   body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
   .wrap{max-width:1280px;margin:0 auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+  /* stacked form: cap the preview so it does not tower over the deck */
+  @media (max-width:920px){ .stagewrap{max-width:660px;width:100%;margin:0 auto} }
   @media (min-width:921px){
     .wrap{display:grid;grid-template-columns:400px minmax(0,1fr);grid-template-areas:'deck stage' 'lib lib';align-items:start}
     .stagewrap{grid-area:stage}
