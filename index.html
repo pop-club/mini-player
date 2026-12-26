@@ -21,7 +21,6 @@
   .watch{padding:18px 18px 8px}
   .stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden}
   .stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-  .stage .placeholder{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--dim);font-size:13.5px;background:#000;text-align:center;padding:0 16px}
   .vtitle{display:flex;align-items:baseline;gap:14px;margin:14px 2px 2px}
   .vtitle .t{font-size:16.5px;font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .vtitle .time{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -78,16 +77,6 @@
   .track .ops{display:flex;flex-direction:column;gap:0;flex:none}
   .track .ops .iconbtn{padding:3px 6px;font-size:11px}
   .empty{color:var(--dim);font-size:13px;padding:12px 2px;line-height:1.7}
-  /* in-page mini (dock) */
-  .watch.mini{position:fixed;right:12px;bottom:12px;width:min(360px,calc(100vw - 24px));z-index:50;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:0 12px 32px rgba(0,0,0,.5)}
-  .watch.mini .vol,.watch.mini .hide-in-mini{display:none}
-  .watch.mini .vtitle .t{font-size:13px}
-  .deckspacer{display:none}
-  /* popout window: watch module only */
-  body.popout{background:#000}
-  body.popout header,body.popout .rail,body.popout .deckspacer{display:none}
-  body.popout .layout{grid-template-columns:minmax(0,1fr);max-width:none}
-  body.popout .watch{padding:10px}
 </style>
 </head>
 <body>
@@ -98,7 +87,6 @@
 <div class="layout">
   <div class="watch" id="deck">
     <div class="stage" id="stage">
-      <div class="placeholder" id="placeholder">小窓で再生中</div>
     </div>
     <div class="vtitle"><div class="t" id="lcdTitle">—</div><div class="time" id="lcdTime">0:00 / 0:00</div></div>
     <div class="seek"><input type="range" id="seek" min="0" max="1000" value="0"></div>
@@ -110,14 +98,9 @@
       <button class="cbtn" id="btnRepeat" title="リピート"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
       <button class="cbtn" id="btnShuffle" title="シャッフル"><svg viewBox="0 0 24 24"><path d="M10.6 9.5 12 8.1 8.9 5H4v2h4.1l2.5 2.5zm3.8 5L12 12.1l-1.4 1.4 2.4 2.4-1.6 1.6H4v2h8.1l3.2-3.2 2.6 2.6H22v-2h-2.6l-5-5zM22 5h-4.1l-1.9 1.9 1.4 1.4L19 6.7V9h3V5z" transform="scale(0.92)"/></svg></button>
       <div class="vol"><span>音量</span><input type="range" id="vol" min="0" max="100" value="80"></div>
-      <button class="tbtn hide-in-mini" id="btnMini" title="脇に小さく置く"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM6 6v12h12V6z" fill-rule="evenodd"/></svg>ミニ</button>
-      <button class="tbtn" id="btnPip" title="小窓（別ウィンドウ）で開く"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM5 7v10h16V7z" fill-rule="evenodd"/><path d="M12 11h7v5h-7z"/></svg>小窓</button>
-      <button class="tbtn" id="btnRestore" title="通常の大きさに戻す" style="display:none">戻す</button>
     </div>
     <div class="msg" id="msg"></div>
   </div>
-  <div class="deckspacer" id="deckSpacer"></div>
-
   <aside class="rail">
     <h2>再生リスト</h2>
     <div class="plbar" id="plbar"></div>
@@ -299,7 +282,6 @@ frame.allowFullscreen = true;
 stage.appendChild(frame);
 
 let P = { ready:false, state:-1, time:0, dur:0, loadTimer:null, errorTimer:null };
-const isPopout = location.hash.startsWith('#popout');
 
 function showMsg(html){
   const m = $('msg');
@@ -428,71 +410,9 @@ $('btnRepeat').onclick = () => {
 function paintShuffle(){ $('btnShuffle').classList.toggle('on', !!S.shuffle); $('btnShuffle').title = 'シャッフル：' + (S.shuffle ? 'オン' : 'オフ'); }
 $('btnShuffle').onclick = () => { S.shuffle = !S.shuffle; save(); paintShuffle(); };
 
-/* ---------- in-page mini (dock) ---------- */
-let miniOn = false;
-function setMini(on){
-  miniOn = on;
-  const deck = $('deck'), sp = $('deckSpacer');
-  if (on) { sp.style.height = deck.offsetHeight + 'px'; sp.style.display = 'block'; deck.classList.add('mini'); }
-  else { deck.classList.remove('mini'); sp.style.display = 'none'; }
-  $('btnMini').style.display = on ? 'none' : '';
-  $('btnRestore').style.display = on ? '' : 'none';
-}
-$('btnMini').onclick = () => setMini(true);
-$('btnRestore').onclick = () => setMini(false);
-
-/* ---------- pop-out: Document PiP first, separate window as fallback ---------- */
-function deckSnapshot(){
-  const t = curTrack();
-  return { vid: t ? t.vid : null, time: P.time, playing: P.state === 1 || P.state === 3 };
-}
-async function openPip(){
-  const snap = deckSnapshot();
-  if (!snap.vid) { showMsg('先に曲を選んでください。'); return; }
-  if ('documentPictureInPicture' in window) {
-    try {
-      const pip = await documentPictureInPicture.requestWindow({ width: 480, height: 340 });
-      document.querySelectorAll('style').forEach(st => {
-        const c = pip.document.createElement('style'); c.textContent = st.textContent; pip.document.head.appendChild(c);
-      });
-      const base = pip.document.createElement('style');
-      base.textContent = 'body{margin:0;background:#000}.watch{position:static!important;width:auto!important;padding:10px}';
-      pip.document.head.appendChild(base);
-      const deck = $('deck'), sp = $('deckSpacer');
-      sp.style.height = deck.offsetHeight + 'px'; sp.style.display = 'block';
-      $('placeholder').style.display = 'flex';
-      pip.document.body.appendChild(deck);
-      loadVid(snap.vid, { autoplay: snap.playing, start: snap.time });
-      pip.addEventListener('pagehide', () => {
-        sp.parentNode.insertBefore(deck, sp);
-        sp.style.display = 'none';
-        $('placeholder').style.display = 'none';
-        const s2 = deckSnapshot();
-        loadVid(snap.vid, { autoplay: s2.playing, start: s2.time || snap.time });
-      });
-      showMsg('');
-      return;
-    } catch(e) { /* fall through to window pop-out */ }
-  }
-  const p = curPlaylist(); const t = curTrack();
-  const hash = '#popout&pl=' + (p ? p.id : '') + '&t=' + (t ? t.id : '') + '&sec=' + Math.floor(snap.time);
-  const w = window.open(location.pathname + hash, 'miniplayer-popout', 'width=480,height=360,popup=yes');
-  if (w) { cmd('pauseVideo'); showMsg('小窓を別ウィンドウで開きました。'); }
-  else showMsg('小窓を開けませんでした。ブラウザのポップアップ許可を確認するか、「ミニ」表示を使ってください。');
-}
-$('btnPip').onclick = openPip;
-
 /* ---------- init ---------- */
 function init(){
   paintRepeat(); paintShuffle(); renderAll();
-  if (isPopout) {
-    document.body.classList.add('popout');
-    const m = location.hash.match(/t=([\w-]+)/), s = location.hash.match(/sec=(\d+)/);
-    const p = curPlaylist();
-    const t = (p && m) ? p.tracks.find(x => x.id === m[1]) : null;
-    if (t) { S.currentTrackId = t.id; loadVid(t.vid, { autoplay: true, start: s ? Number(s[1]) : 0 }); renderTracks(); updateLcd(); }
-    return;
-  }
   const t = curTrack() || (curPlaylist() && curPlaylist().tracks[0]);
   if (t) { S.currentTrackId = t.id; loadVid(t.vid, { autoplay: false }); renderTracks(); updateLcd(); }
 }
