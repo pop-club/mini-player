@@ -241,6 +241,9 @@
   .track.dropbefore{box-shadow:0 -2px 0 var(--accent)}
   .track.dropafter{box-shadow:0 2px 0 var(--accent)}
   .track.cur .t{display:flex;align-items:center;gap:8px}
+  #btnRepeat{position:relative}
+  .repbadge{position:absolute;right:0;bottom:0;width:13px;height:13px;border-radius:50%;background:#35c759;color:#0b2013;font-size:9px;font-weight:800;line-height:13px;text-align:center;display:none}
+  .repbadge.show{display:block}
   .eq{display:inline-flex;align-items:flex-end;gap:2px;height:13px;flex:none}
   .eq i{width:3px;background:var(--accent);border-radius:1px;transform-origin:bottom;animation:eqb .9s ease-in-out infinite}
   .eq i:nth-child(1){height:55%;animation-delay:0s}
@@ -341,7 +344,7 @@
       <button class="dbtn" id="btnPrev" title="前へ"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
       <button class="dbtn play" id="btnPlay" title="再生／一時停止"><svg id="icoPlay" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg id="icoPause" viewBox="0 0 24 24" style="display:none"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
       <button class="dbtn" id="btnNext" title="次へ"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
-      <button class="dbtn" id="btnRepeat" title="リピート"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
+      <button class="dbtn" id="btnRepeat" title="リピート"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg><span class="repbadge" id="repBadge">1</span></button>
       <button class="dbtn" id="btnShuffle" title="シャッフル"><svg viewBox="0 0 24 24"><path d="M10.6 9.5 12 8.1 8.9 5H4v2h4.1l2.5 2.5zm3.8 5L12 12.1l-1.4 1.4 2.4 2.4-1.6 1.6H4v2h8.1l3.2-3.2 2.6 2.6H22v-2h-2.6l-5-5zM22 5h-4.1l-1.9 1.9 1.4 1.4L19 6.7V9h3V5z" transform="scale(0.92)"/></svg></button>
     </div>
     <div class="transport t2">
@@ -2229,6 +2232,7 @@ function paintRepeat(){
   const b = $('btnRepeat');
   b.classList.toggle('on', S.repeat !== 'off');
   b.title = 'リピート：' + (S.repeat === 'all' ? '全曲' : S.repeat === 'one' ? '1曲' : 'オフ');
+  $('repBadge').classList.toggle('show', S.repeat === 'one');
 }
 $('btnRepeat').onclick = () => {
   S.repeat = S.repeat === 'all' ? 'one' : S.repeat === 'one' ? 'off' : 'all';
