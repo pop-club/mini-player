@@ -7,7 +7,7 @@
 <style>
   :root{
     --bg:#141419; --panel:#1f1f26; --panel2:#26262f; --line:#33333d;
-    --ink:#e8e8ea; --dim:#9a9da3; --lcd:#59e389; --danger:#ff6b5e; --accent:#59e389;
+    --ink:#e8e8ea; --dim:#9a9da3; --lcd:#59e389; --danger:#ff6b5e; --accent:#59e389; --warn:#ffb35c;
   }
   *{box-sizing:border-box}
   html,body{margin:0;padding:0}
@@ -15,16 +15,23 @@
   header{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid #000;background:#101014}
   header .logo{font-size:14px;font-weight:700;letter-spacing:.04em}
   header .sub{font-size:11.5px;color:var(--dim)}
-  .layout{display:grid;grid-template-columns:minmax(0,1fr) 348px;gap:14px;align-items:start;max-width:1280px;margin:0 auto;padding:14px}
-  @media (max-width:920px){.layout{grid-template-columns:minmax(0,1fr)}}
-  @media (max-width:640px){.layout{padding:8px;gap:10px}header{padding:8px 10px}}
+  .wrap{max-width:1280px;margin:0 auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+  @media (min-width:921px){
+    .wrap{display:grid;grid-template-columns:400px minmax(0,1fr);grid-template-areas:'deck stage' 'lib lib';align-items:start}
+    .stagewrap{grid-area:stage}
+    .deck{grid-area:deck}
+    .library{grid-area:lib}
+  }
+  @media (max-width:640px){.wrap{padding:8px;gap:10px}header{padding:8px 10px}}
   .stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;border:1px solid #000;box-shadow:0 4px 18px rgba(0,0,0,.45)}
   .stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  body.pin .stagewrap{position:sticky;top:8px;z-index:5}
   /* Winamp-style deck */
-  .deck{margin-top:12px;background:linear-gradient(180deg,#34343f,#22222b);border:1px solid #000;border-radius:10px;padding:10px 12px 12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 4px 14px rgba(0,0,0,.4)}
+  .deck{background:linear-gradient(180deg,#34343f,#22222b);border:1px solid #000;border-radius:10px;padding:10px 12px 12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 4px 14px rgba(0,0,0,.4)}
   .lcd{display:flex;align-items:center;gap:12px;background:#000;border:1px solid #000;border-radius:4px;box-shadow:inset 0 0 0 1px #2c2c33,inset 0 2px 8px rgba(0,0,0,.9);color:var(--lcd);font-family:"Courier New",ui-monospace,monospace;padding:7px 10px}
   .lcd .t{font-size:13.5px;font-weight:700;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.03em}
   .lcd .time{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .pbinfo{font-size:11.5px;color:var(--dim);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .seekrow{margin-top:8px}
   .seekrow input[type=range]{width:100%;accent-color:var(--lcd);height:18px}
   .transport{display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap}
@@ -36,29 +43,47 @@
   .dbtn.play svg{width:19px;height:19px}
   .tbtn{background:linear-gradient(180deg,#4a4a58,#2e2e39);border:1px solid #101014;color:#e8e8ea;height:30px;padding:0 11px;border-radius:5px;font-size:12px;cursor:pointer;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
   .tbtn:hover{filter:brightness(1.15)}
+  .tbtn.on{color:var(--lcd)}
   .vol{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:11.5px;margin-left:auto}
   .vol input[type=range]{width:84px;accent-color:var(--lcd)}
-  .msg{display:none;margin-top:8px;font-size:12.5px;color:#ffb35c;line-height:1.6}
+  .msg{display:none;margin-top:8px;font-size:12.5px;color:var(--warn);line-height:1.6}
   .msg a{color:#ffd9a0}
-  /* playlist rail */
-  .rail{background:var(--panel);border:1px solid #000;border-radius:10px;padding:14px 14px 30px}
-  .rail h2{font-size:12px;color:var(--dim);font-weight:600;margin:0 0 10px;letter-spacing:.08em}
-  .plbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
-  .chip{background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:7px 13px;font-size:13px;cursor:pointer}
-  .chip.cur{background:var(--ink);color:#000;border-color:var(--ink);font-weight:700}
-  .chip .n{opacity:.6;font-size:11.5px;margin-left:5px}
-  .addlist{background:transparent;border:1.5px solid var(--accent);color:var(--accent);border-radius:999px;padding:6px 13px;font-size:13px;cursor:pointer;font-weight:600}
-  .plform{display:none;margin:10px 0 4px;gap:8px}
-  .plform.open{display:flex}
-  .plform input{flex:1;padding:9px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px;background:#141419;color:var(--ink);min-width:0}
+  /* library */
+  .library{background:var(--panel);border:1px solid #000;border-radius:10px;padding:14px}
+  .libhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .libhead h2{font-size:12px;color:var(--dim);font-weight:600;margin:0;letter-spacing:.08em}
+  .libhead .bk{font-size:12px;color:var(--dim)}
+  .libhead .bk.warn{color:var(--warn)}
+  .libhead .sp{margin-left:auto;display:flex;gap:8px}
   .btn{background:var(--ink);color:#000;border:0;border-radius:8px;padding:9px 15px;font-size:13.5px;cursor:pointer;font-weight:700;white-space:nowrap}
   .btn.ghost{background:var(--panel2);color:var(--ink);border:1px solid var(--line);font-weight:400}
-  .plhead{display:flex;align-items:center;gap:8px;margin:16px 0 6px}
-  .plhead .name{font-size:15.5px;font-weight:700}
-  .plhead .sp{margin-left:auto;display:flex;gap:2px}
+  .btn.small{padding:6px 11px;font-size:12.5px}
+  .libbody{display:grid;grid-template-columns:232px minmax(0,1fr);gap:16px;align-items:start}
+  .libside{border:1px solid var(--line);border-radius:8px;padding:8px;background:#191920}
+  .theme{margin-bottom:10px}
+  .theme:last-child{margin-bottom:2px}
+  .thead{display:flex;align-items:center;gap:2px;padding:2px 2px 4px}
+  .thead .tn{font-size:12px;font-weight:700;color:var(--dim);letter-spacing:.06em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lrow{display:flex;align-items:center;gap:6px;width:100%;text-align:left;background:transparent;border:0;border-radius:6px;color:var(--ink);font-size:13.5px;padding:7px 9px;cursor:pointer}
+  .lrow:hover{background:var(--panel2)}
+  .lrow.cur{background:var(--panel2);box-shadow:inset 2px 0 0 var(--accent)}
+  .lrow .ln{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lrow .n{color:var(--dim);font-size:11.5px}
+  .lrow .pb{color:var(--accent);font-size:10.5px;flex:none}
+  .addtheme{width:100%;background:transparent;border:1.5px dashed var(--line);color:var(--dim);border-radius:8px;padding:7px;font-size:12.5px;cursor:pointer;margin-top:4px}
+  .addtheme:hover{color:var(--accent);border-color:var(--accent)}
   .iconbtn{background:transparent;border:0;color:var(--dim);cursor:pointer;font-size:12.5px;padding:6px 8px;border-radius:6px;white-space:nowrap}
   .iconbtn:hover{background:var(--panel2);color:var(--ink)}
   .iconbtn.danger:hover{color:var(--danger)}
+  .iconbtn.sm{padding:2px 5px;font-size:11.5px}
+  .libselect{display:none;margin-bottom:10px}
+  .libselect select{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font-size:14px;background:#141419;color:var(--ink)}
+  .plhead{display:flex;align-items:center;gap:8px;margin:2px 0 6px}
+  .plhead .name{font-size:15.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .plhead .sp{margin-left:auto;display:flex;gap:2px;flex:none}
+  .clipbar{display:none;align-items:center;gap:8px;background:#22301f;border:1px solid #35522c;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:12.5px}
+  .clipbar.open{display:flex}
+  .clipbar .ct{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .addrow{display:flex;gap:8px;margin:8px 0 6px}
   .addrow input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:13.5px;background:#141419;color:var(--ink);min-width:0}
   .err{display:none;color:var(--danger);font-size:12.5px;margin:2px 0 8px}
@@ -75,10 +100,18 @@
   .track .ops{display:flex;flex-direction:column;gap:0;flex:none}
   .track .ops .iconbtn{padding:3px 6px;font-size:11px}
   .empty{color:var(--dim);font-size:13px;padding:12px 2px;line-height:1.7}
-  /* bar mode: no video, deck + playlist stacked (window shrinks to this) */
-  body.bar header,body.bar .stage{display:none}
-  body.bar .layout{grid-template-columns:minmax(0,1fr);max-width:none;padding:8px}
-  body.bar .deck{margin-top:0}
+  /* smartphone mode: library becomes one pane */
+  @media (max-width:720px){
+    .libbody{grid-template-columns:minmax(0,1fr)}
+    .libside{display:none}
+    .libselect{display:block}
+  }
+  /* bar mode: no video, deck + library stacked */
+  body.bar header,body.bar .stagewrap{display:none}
+  body.bar .wrap{display:flex;flex-direction:column;max-width:none;padding:8px}
+  body.bar .libbody{grid-template-columns:minmax(0,1fr)}
+  body.bar .libside{display:none}
+  body.bar .libselect{display:block}
 </style>
 </head>
 <body>
@@ -86,118 +119,202 @@
   <div class="logo">MINI PLAYER</div>
   <div class="sub">YouTube 再生リスト</div>
 </header>
-<div class="layout">
-  <div class="maincol">
-    <div class="stage" id="stage"></div>
-    <div class="deck" id="deck">
-      <div class="lcd"><div class="t" id="lcdTitle">—</div><div class="time" id="lcdTime">0:00 / 0:00</div></div>
-      <div class="seekrow"><input type="range" id="seek" min="0" max="1000" value="0"></div>
-      <div class="transport">
-        <button class="dbtn" id="btnPrev" title="前へ"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
-        <button class="dbtn play" id="btnPlay" title="再生／一時停止"><svg id="icoPlay" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg id="icoPause" viewBox="0 0 24 24" style="display:none"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
-        <button class="dbtn" id="btnNext" title="次へ"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
-        <button class="dbtn" id="btnRepeat" title="リピート"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
-        <button class="dbtn" id="btnShuffle" title="シャッフル"><svg viewBox="0 0 24 24"><path d="M10.6 9.5 12 8.1 8.9 5H4v2h4.1l2.5 2.5zm3.8 5L12 12.1l-1.4 1.4 2.4 2.4-1.6 1.6H4v2h8.1l3.2-3.2 2.6 2.6H22v-2h-2.6l-5-5zM22 5h-4.1l-1.9 1.9 1.4 1.4L19 6.7V9h3V5z" transform="scale(0.92)"/></svg></button>
-        <div class="vol"><span>音量</span><input type="range" id="vol" min="0" max="100" value="80"></div>
-        <button class="tbtn" id="btnBar" title="バーだけの形にする">バー</button>
-      </div>
-      <div class="msg" id="msg"></div>
+<div class="wrap">
+  <div class="stagewrap"><div class="stage" id="stage"></div></div>
+  <div class="deck" id="deck">
+    <div class="lcd"><div class="t" id="lcdTitle">—</div><div class="time" id="lcdTime">0:00 / 0:00</div></div>
+    <div class="pbinfo" id="pbInfo">再生中：—</div>
+    <div class="seekrow"><input type="range" id="seek" min="0" max="1000" value="0"></div>
+    <div class="transport">
+      <button class="dbtn" id="btnPrev" title="前へ"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
+      <button class="dbtn play" id="btnPlay" title="再生／一時停止"><svg id="icoPlay" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg id="icoPause" viewBox="0 0 24 24" style="display:none"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
+      <button class="dbtn" id="btnNext" title="次へ"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
+      <button class="dbtn" id="btnRepeat" title="リピート"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
+      <button class="dbtn" id="btnShuffle" title="シャッフル"><svg viewBox="0 0 24 24"><path d="M10.6 9.5 12 8.1 8.9 5H4v2h4.1l2.5 2.5zm3.8 5L12 12.1l-1.4 1.4 2.4 2.4-1.6 1.6H4v2h8.1l3.2-3.2 2.6 2.6H22v-2h-2.6l-5-5zM22 5h-4.1l-1.9 1.9 1.4 1.4L19 6.7V9h3V5z" transform="scale(0.92)"/></svg></button>
+      <button class="tbtn" id="btnPin" title="スクロールしても動画を上に残す">固定</button>
+      <div class="vol"><span>音量</span><input type="range" id="vol" min="0" max="100" value="80"></div>
+      <button class="tbtn" id="btnBar" title="バーだけの形にする">バー</button>
     </div>
+    <div class="msg" id="msg"></div>
   </div>
-  <aside class="rail">
-    <h2>再生リスト</h2>
-    <div class="plbar" id="plbar"></div>
-    <div class="plform" id="plform">
-      <input type="text" id="plName" placeholder="リストの名前">
-      <button class="btn" id="plCreate">作る</button>
-      <button class="btn ghost" id="plCancel">やめる</button>
-    </div>
-    <div class="plhead">
-      <div class="name" id="plTitle">—</div>
+  <section class="library">
+    <div class="libhead">
+      <h2>ライブラリ</h2>
+      <span class="bk" id="bkInfo"></span>
       <div class="sp">
-        <button class="iconbtn" id="plRename">名前変更</button>
-        <button class="iconbtn danger" id="plDelete">削除</button>
+        <button class="btn ghost small" id="btnExport">書き出し</button>
+        <button class="btn ghost small" id="btnImport">読み込み</button>
+        <input type="file" id="fileImport" accept="application/json,.json" style="display:none">
       </div>
     </div>
-    <div class="addrow">
-      <input type="text" id="urlInput" placeholder="YouTubeのURLを貼る">
-      <button class="btn" id="btnAdd">＋ 追加</button>
+    <div class="libbody">
+      <aside class="libside" id="libside"></aside>
+      <div class="libmain">
+        <div class="libselect"><select id="listSelect"></select></div>
+        <div class="plhead">
+          <div class="name" id="plTitle">—</div>
+          <div class="sp">
+            <button class="iconbtn" id="plRename">名前変更</button>
+            <button class="iconbtn danger" id="plDelete">削除</button>
+          </div>
+        </div>
+        <div class="clipbar" id="clipBar">
+          <span class="ct" id="clipText"></span>
+          <button class="btn small" id="clipAdd">＋ 追加</button>
+          <button class="iconbtn" id="clipClose">✕</button>
+        </div>
+        <div class="addrow">
+          <input type="text" id="urlInput" placeholder="YouTubeのURLを貼る">
+          <button class="btn" id="btnAdd">＋ 追加</button>
+        </div>
+        <div class="err" id="addErr"></div>
+        <div class="tracks" id="tracks"></div>
+      </div>
     </div>
-    <div class="err" id="addErr"></div>
-    <div class="tracks" id="tracks"></div>
-  </aside>
+  </section>
 </div>
 <script>
 
 'use strict';
-/* ---------- state ---------- */
-const LS_KEY = 'miniplayer.v1';
+/* ================= state: library v2 =================
+   themes > lists > tracks. View state and playback state are separate.
+   Playback refers to its list/track by ID, so edits to the viewed list
+   never break what is playing. */
+const LS_KEY = 'miniplayer.v2';
+const LS_OLD = 'miniplayer.v1';
+const APP_VERSION = '2.0.0';
 const $ = id => document.getElementById(id);
-const uid = () => Math.random().toString(36).slice(2, 10);
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
+const nowIso = () => new Date().toISOString();
+
+function mkTrack(vid, title, author){
+  return { id: uid(), type: 'youtube', title: title || '', url: 'https://www.youtube.com/watch?v=' + vid,
+    videoId: vid, author: author || '', duration: null, addedAt: nowIso(), notes: '', tags: [], meta: {} };
+}
+function mkList(themeId, name, tracks){
+  return { id: uid(), themeId, name, createdAt: nowIso(), updatedAt: nowIso(), locked: false, hint: '', crypto: null, tracks: tracks || [] };
+}
+function mkTheme(name, system){ return { id: uid(), name, system: !!system, createdAt: nowIso(), updatedAt: nowIso() }; }
 
 function seedState(){
-  return {
-    playlists: [{
-      id: uid(), name: 'マイリスト',
-      tracks: [
-        { id: uid(), vid: 'qNAQhjnXM2I', title: 'Testing the Xi Gundam | Mobile Suit Gundam: Hathaway - Sorcery of Nymph Circe', author: 'Zaxsefei' },
-        { id: uid(), vid: 'aqz-KE-bpKQ', title: 'Big Buck Bunny', author: 'Blender Foundation' }
-      ]
-    }],
-    currentPlaylistId: null,
-    currentTrackId: null,
-    repeat: 'all',
-    shuffle: false,
-    volume: 80
-  };
+  const tWork = mkTheme('作業用'), tPriv = mkTheme('個人用'), tMisc = mkTheme('未分類', true);
+  const list = mkList(tWork.id, 'マイリスト', [
+    mkTrack('qNAQhjnXM2I', 'Testing the Xi Gundam | Mobile Suit Gundam: Hathaway - Sorcery of Nymph Circe', 'Zaxsefei'),
+    mkTrack('aqz-KE-bpKQ', 'Big Buck Bunny', 'Blender Foundation')
+  ]);
+  return { version: 2, themes: [tWork, tPriv, tMisc], lists: [list],
+    view: { themeId: tWork.id, listId: list.id }, play: { listId: list.id, trackId: list.tracks[0].id },
+    repeat: 'all', shuffle: false, volume: 80, settings: { pin: false, lastBackupAt: null } };
+}
+function migrateV1(old){
+  const tWork = mkTheme('作業用'), tPriv = mkTheme('個人用'), tMisc = mkTheme('未分類', true);
+  const lists = (old.playlists || []).map(p => mkList(tMisc.id, p.name || 'リスト',
+    (p.tracks || []).map(t => mkTrack(t.vid, t.title, t.author))));
+  const first = lists[0] || null;
+  const oldIdx = (old.playlists || []).findIndex(p => p.id === old.currentPlaylistId);
+  const cur = (oldIdx >= 0 ? lists[oldIdx] : null) || first;
+  return { version: 2, themes: [tWork, tPriv, tMisc], lists,
+    view: { themeId: cur ? cur.themeId : tMisc.id, listId: cur ? cur.id : null },
+    play: { listId: cur ? cur.id : null, trackId: cur && cur.tracks[0] ? cur.tracks[0].id : null },
+    repeat: old.repeat || 'all', shuffle: !!old.shuffle, volume: typeof old.volume === 'number' ? old.volume : 80,
+    settings: { pin: false, lastBackupAt: null } };
 }
 function loadState(){
   try {
     const raw = localStorage.getItem(LS_KEY);
-    if (raw) { const s = JSON.parse(raw); if (s && Array.isArray(s.playlists)) return s; }
+    if (raw) { const s = JSON.parse(raw); if (s && Array.isArray(s.themes) && Array.isArray(s.lists)) return s; }
   } catch(e) {}
-  const s = seedState();
-  s.currentPlaylistId = s.playlists[0].id;
-  return s;
+  try {
+    const rawOld = localStorage.getItem(LS_OLD);
+    if (rawOld) { const o = JSON.parse(rawOld); if (o && Array.isArray(o.playlists)) { const s = migrateV1(o); saveState(s); return s; } }
+  } catch(e) {}
+  const s = seedState(); saveState(s); return s;
+}
+function saveState(s){
+  try {
+    const str = JSON.stringify(s);
+    if (str.length > 4000000 && typeof showMsg === 'function') showMsg('保存データが大きくなっています（' + Math.round(str.length / 1024) + 'KB）。古いリストの書き出しと整理をおすすめします。');
+    localStorage.setItem(LS_KEY, str);
+  } catch(e) { if (typeof showMsg === 'function') showMsg('保存できませんでした。ブラウザの保存容量がいっぱいの可能性があります。'); }
 }
 let S = loadState();
-if (!S.currentPlaylistId && S.playlists.length) S.currentPlaylistId = S.playlists[0].id;
-function save(){ try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch(e) {} }
+function save(){ saveState(S); }
 
-const curPlaylist = () => S.playlists.find(p => p.id === S.currentPlaylistId) || null;
-const curTrack = () => { const p = curPlaylist(); return p ? (p.tracks.find(t => t.id === S.currentTrackId) || null) : null; };
+const themeById = id => S.themes.find(t => t.id === id) || null;
+const listById = id => S.lists.find(l => l.id === id) || null;
+const viewList = () => listById(S.view.listId);
+const playList = () => listById(S.play.listId);
+const playTrackObj = () => { const l = playList(); return l ? (l.tracks.find(t => t.id === S.play.trackId) || null) : null; };
+function touchList(l){ if (l) l.updatedAt = nowIso(); }
 
-/* ---------- playlists UI ---------- */
-function renderPlaylists(){
-  const bar = $('plbar'); bar.innerHTML = '';
-  S.playlists.forEach(p => {
-    const b = document.createElement('button');
-    b.className = 'chip' + (p.id === S.currentPlaylistId ? ' cur' : '');
-    b.textContent = p.name;
-    const n = document.createElement('span'); n.className = 'n'; n.textContent = p.tracks.length;
-    b.appendChild(n);
-    b.onclick = () => { S.currentPlaylistId = p.id; save(); renderAll(); };
-    bar.appendChild(b);
+/* ================= library UI ================= */
+function setView(listId){
+  const l = listById(listId); if (!l) return;
+  S.view.listId = l.id; S.view.themeId = l.themeId; save(); renderLibrary();
+}
+function renderSide(){
+  const side = $('libside'); side.innerHTML = '';
+  S.themes.forEach(th => {
+    const box = document.createElement('div'); box.className = 'theme';
+    const head = document.createElement('div'); head.className = 'thead';
+    const tn = document.createElement('span'); tn.className = 'tn'; tn.textContent = th.name;
+    head.appendChild(tn);
+    const mk = (label, title, fn) => {
+      const b = document.createElement('button'); b.className = 'iconbtn sm'; b.textContent = label; b.title = title;
+      b.onclick = e => { e.stopPropagation(); fn(); }; return b;
+    };
+    head.appendChild(mk('＋', 'このテーマにリストを追加', () => addList(th.id)));
+    head.appendChild(mk('✎', 'テーマの名前変更', () => renameTheme(th.id)));
+    if (!th.system) head.appendChild(mk('✕', 'テーマを削除（リストは未分類へ）', () => deleteTheme(th.id)));
+    box.appendChild(head);
+    S.lists.filter(l => l.themeId === th.id).forEach(l => {
+      const row = document.createElement('button');
+      row.className = 'lrow' + (S.view.listId === l.id ? ' cur' : '');
+      const ln = document.createElement('span'); ln.className = 'ln'; ln.textContent = l.name;
+      row.appendChild(ln);
+      if (S.play.listId === l.id) { const pb = document.createElement('span'); pb.className = 'pb'; pb.textContent = '▶再生中'; row.appendChild(pb); }
+      const n = document.createElement('span'); n.className = 'n'; n.textContent = l.tracks.length;
+      row.appendChild(n);
+      row.onclick = () => setView(l.id);
+      box.appendChild(row);
+    });
+    side.appendChild(box);
   });
-  const add = document.createElement('button');
-  add.className = 'addlist'; add.textContent = '＋ リスト';
-  add.onclick = () => { $('plform').classList.add('open'); $('plName').focus(); };
-  bar.appendChild(add);
-
-  const p = curPlaylist();
-  $('plTitle').textContent = p ? p.name : '—';
-  renderTracks();
+  const at = document.createElement('button');
+  at.className = 'addtheme'; at.textContent = '＋ テーマ';
+  at.onclick = () => {
+    const name = prompt('テーマの名前');
+    if (name && name.trim()) { const th = mkTheme(name.trim()); S.themes.push(th); save(); renderLibrary(); }
+  };
+  side.appendChild(at);
+}
+function renderSelect(){
+  const sel = $('listSelect'); sel.innerHTML = '';
+  S.themes.forEach(th => {
+    const lists = S.lists.filter(l => l.themeId === th.id);
+    if (!lists.length) return;
+    const g = document.createElement('optgroup'); g.label = th.name;
+    lists.forEach(l => {
+      const o = document.createElement('option'); o.value = l.id; o.textContent = l.name + '（' + l.tracks.length + '）';
+      g.appendChild(o);
+    });
+    sel.appendChild(g);
+  });
+  if (S.view.listId) sel.value = S.view.listId;
+  sel.onchange = () => setView(sel.value);
 }
 function renderTracks(){
   const box = $('tracks'); box.innerHTML = '';
-  const p = curPlaylist();
-  if (!p) { box.innerHTML = '<div class="empty">まだリストがありません。「＋ リスト」から最初の再生リストを作ってください。</div>'; return; }
-  if (!p.tracks.length) { box.innerHTML = '<div class="empty">このリストは空です。YouTubeのURLを貼って曲を追加してください。</div>'; return; }
+  const p = viewList();
+  $('plTitle').textContent = p ? p.name : '—';
+  if (!p) { box.innerHTML = '<div class="empty">まだリストがありません。左のテーマの「＋」から最初の再生リストを作ってください。</div>'; return; }
+  if (!p.tracks.length) { box.innerHTML = '<div class="empty">このリストは空です。YouTubeのURLを貼って曲を追加してください。URLをこの画面にドロップしても追加できます。</div>'; return; }
   p.tracks.forEach((t, i) => {
     const row = document.createElement('div');
-    row.className = 'track' + (t.id === S.currentTrackId ? ' cur' : '');
+    const isCur = S.play.listId === p.id && S.play.trackId === t.id;
+    row.className = 'track' + (isCur ? ' cur' : '');
     const img = document.createElement('img');
-    img.src = 'https://i.ytimg.com/vi/' + t.vid + '/hqdefault.jpg';
+    img.src = 'https://i.ytimg.com/vi/' + t.videoId + '/hqdefault.jpg';
     img.alt = '';
     const meta = document.createElement('div'); meta.className = 'meta';
     const tt = document.createElement('div'); tt.className = 't'; tt.textContent = t.title;
@@ -210,43 +327,69 @@ function renderTracks(){
     };
     ops.appendChild(mk('↑', '上へ', () => moveTrack(i, -1)));
     ops.appendChild(mk('↓', '下へ', () => moveTrack(i, 1)));
-    ops.appendChild(mk('✕', '削除', () => { p.tracks.splice(i, 1); if (S.currentTrackId === t.id) S.currentTrackId = null; save(); renderAll(); }));
+    ops.appendChild(mk('✕', '削除', () => { p.tracks.splice(i, 1); touchList(p); save(); renderLibrary(); }));
     row.appendChild(img); row.appendChild(meta); row.appendChild(ops);
-    row.onclick = () => playTrack(t.id, true);
+    row.onclick = () => playTrack(p.id, t.id, true);
     box.appendChild(row);
   });
 }
+function renderBackup(){
+  const el = $('bkInfo');
+  const total = S.lists.reduce((a, l) => a + l.tracks.length, 0);
+  const lb = S.settings.lastBackupAt ? new Date(S.settings.lastBackupAt) : null;
+  if (!lb) {
+    el.textContent = total ? 'バックアップ：まだありません' : '';
+    el.className = 'bk' + (total ? ' warn' : '');
+    return;
+  }
+  const days = Math.floor((Date.now() - lb.getTime()) / 86400000);
+  el.textContent = '最終バックアップ：' + (days <= 0 ? '今日' : days + '日前');
+  el.className = 'bk' + (days >= 7 && total ? ' warn' : '');
+}
+function renderLibrary(){ renderSide(); renderSelect(); renderTracks(); renderBackup(); }
 function moveTrack(i, d){
-  const p = curPlaylist(); if (!p) return;
+  const p = viewList(); if (!p) return;
   const j = i + d; if (j < 0 || j >= p.tracks.length) return;
   const tmp = p.tracks[i]; p.tracks[i] = p.tracks[j]; p.tracks[j] = tmp;
-  save(); renderTracks();
+  touchList(p); save(); renderTracks();
 }
-function renderAll(){ renderPlaylists(); updateLcd(); }
-
-$('plCreate').onclick = () => {
-  const name = $('plName').value.trim() || 'リスト';
-  const p = { id: uid(), name, tracks: [] };
-  S.playlists.push(p); S.currentPlaylistId = p.id; S.currentTrackId = null;
-  $('plName').value = ''; $('plform').classList.remove('open');
-  save(); renderAll();
-};
-$('plCancel').onclick = () => { $('plform').classList.remove('open'); $('plName').value = ''; };
+function addList(themeId){
+  const name = prompt('リストの名前');
+  if (!name || !name.trim()) return;
+  const l = mkList(themeId, name.trim());
+  S.lists.push(l); save(); setView(l.id);
+}
+function renameTheme(id){
+  const th = themeById(id); if (!th) return;
+  const name = prompt('テーマの名前', th.name);
+  if (name && name.trim()) { th.name = name.trim(); th.updatedAt = nowIso(); save(); renderLibrary(); updatePbInfo(); }
+}
+function deleteTheme(id){
+  const th = themeById(id); if (!th) return;
+  if (!confirm('テーマ「' + th.name + '」を削除しますか？中のリストは「未分類」へ移ります。')) return;
+  const misc = S.themes.find(t => t.system) || S.themes.find(t => t.name === '未分類') || S.themes[0];
+  S.lists.forEach(l => { if (l.themeId === id) { l.themeId = misc.id; touchList(l); } });
+  S.themes = S.themes.filter(t => t.id !== id);
+  if (S.view.themeId === id) S.view.themeId = misc.id;
+  save(); renderLibrary(); updatePbInfo();
+}
 $('plRename').onclick = () => {
-  const p = curPlaylist(); if (!p) return;
+  const p = viewList(); if (!p) return;
   const name = prompt('リストの名前', p.name);
-  if (name && name.trim()) { p.name = name.trim(); save(); renderAll(); }
+  if (name && name.trim()) { p.name = name.trim(); touchList(p); save(); renderLibrary(); updatePbInfo(); }
 };
 $('plDelete').onclick = () => {
-  const p = curPlaylist(); if (!p) return;
+  const p = viewList(); if (!p) return;
   if (!confirm('リスト「' + p.name + '」を削除しますか？')) return;
-  S.playlists = S.playlists.filter(x => x.id !== p.id);
-  S.currentPlaylistId = S.playlists.length ? S.playlists[0].id : null;
-  S.currentTrackId = null;
-  save(); renderAll();
+  const wasPlaying = S.play.listId === p.id;
+  S.lists = S.lists.filter(x => x.id !== p.id);
+  const next = S.lists[0] || null;
+  S.view.listId = next ? next.id : null; S.view.themeId = next ? next.themeId : (S.themes[0] ? S.themes[0].id : null);
+  if (wasPlaying) stopPlayback();
+  save(); renderLibrary();
 };
 
-/* ---------- add track ---------- */
+/* ================= add tracks ================= */
 function parseVideoId(text){
   const s = (text || '').trim();
   if (/^[\w-]{11}$/.test(s)) return s;
@@ -258,28 +401,120 @@ function parseVideoId(text){
   } catch(e) {}
   const m = s.match(/([\w-]{11})/); return m ? m[1] : null;
 }
-$('btnAdd').onclick = async () => {
-  const err = $('addErr'); err.style.display = 'none';
-  const p = curPlaylist();
-  if (!p) { err.textContent = '先にリストを作ってください。'; err.style.display = 'block'; return; }
-  const vid = parseVideoId($('urlInput').value);
-  if (!vid) { err.textContent = 'YouTubeのURLとして読み取れませんでした。'; err.style.display = 'block'; return; }
-  let title = 'https://www.youtube.com/watch?v=' + vid, author = '';
+async function fetchMeta(vid){
   try {
     const r = await fetch('https://www.youtube.com/oembed?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + vid) + '&format=json');
-    if (r.ok) { const j = await r.json(); title = j.title || title; author = j.author_name || ''; }
+    if (r.ok) { const j = await r.json(); return { title: j.title || '', author: j.author_name || '' }; }
   } catch(e) {}
-  p.tracks.push({ id: uid(), vid, title, author });
+  return { title: 'https://www.youtube.com/watch?v=' + vid, author: '' };
+}
+async function addTrackTo(list, vid){
+  const meta = await fetchMeta(vid);
+  list.tracks.push(mkTrack(vid, meta.title, meta.author));
+  touchList(list); save(); renderLibrary();
+}
+function showErr(text){
+  const err = $('addErr');
+  if (!text) { err.style.display = 'none'; return; }
+  err.textContent = text; err.style.display = 'block';
+}
+$('btnAdd').onclick = async () => {
+  showErr('');
+  const p = viewList();
+  if (!p) { showErr('先にリストを作ってください。'); return; }
+  const vid = parseVideoId($('urlInput').value);
+  if (!vid) { showErr('YouTubeのURLとして読み取れませんでした。'); return; }
   $('urlInput').value = '';
-  save(); renderTracks();
+  await addTrackTo(p, vid);
 };
 $('urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnAdd').click(); });
+
+/* clipboard shortcut: if the clipboard holds a YouTube URL, offer one-tap add */
+let clipVid = null, clipOfferedFor = null;
+async function checkClipboard(){
+  try {
+    if (!navigator.clipboard || !navigator.clipboard.readText) return;
+    const text = await navigator.clipboard.readText();
+    const vid = parseVideoId(text);
+    if (!vid || vid === clipOfferedFor) return;
+    const p = viewList();
+    if (p && p.tracks.some(t => t.videoId === vid)) return;
+    clipOfferedFor = vid; clipVid = vid;
+    $('clipText').textContent = 'クリップボードの動画を追加しますか？（読み取り中…）';
+    $('clipBar').classList.add('open');
+    const meta = await fetchMeta(vid);
+    if (clipVid === vid) $('clipText').textContent = '追加：' + meta.title;
+  } catch(e) {}
+}
+$('clipAdd').onclick = async () => {
+  const p = viewList(); const vid = clipVid;
+  $('clipBar').classList.remove('open'); clipVid = null;
+  if (p && vid) await addTrackTo(p, vid);
+};
+$('clipClose').onclick = () => { $('clipBar').classList.remove('open'); clipVid = null; };
+window.addEventListener('focus', checkClipboard);
+document.addEventListener('paste', async e => {
+  const tag = (e.target && e.target.tagName) || '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  const text = (e.clipboardData || window.clipboardData).getData('text');
+  const vid = parseVideoId(text);
+  if (!vid) return;
+  const p = viewList(); if (!p) return;
+  e.preventDefault();
+  await addTrackTo(p, vid);
+});
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', async e => {
+  e.preventDefault();
+  const text = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
+  const vid = parseVideoId(text);
+  if (!vid) return;
+  const p = viewList(); if (!p) return;
+  await addTrackTo(p, vid);
+});
+
+/* ================= JSON export / import ================= */
+$('btnExport').onclick = () => {
+  const data = { format: 'mini-player-library', version: 2, exportedAt: nowIso(), appVersion: APP_VERSION, themes: S.themes, lists: S.lists };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  const d = new Date();
+  const ymd = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'mini-player-library-' + ymd + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  S.settings.lastBackupAt = nowIso(); save(); renderBackup();
+};
+$('btnImport').onclick = () => $('fileImport').click();
+$('fileImport').addEventListener('change', async () => {
+  const f = $('fileImport').files[0];
+  $('fileImport').value = '';
+  if (!f) return;
+  try {
+    const json = JSON.parse(await f.text());
+    let next = null;
+    if (json && json.format === 'mini-player-library' && Array.isArray(json.themes) && Array.isArray(json.lists)) {
+      if (json.version !== 2) { alert('対応していないバージョンのファイルです（version: ' + json.version + '）'); return; }
+      next = { version: 2, themes: json.themes, lists: json.lists,
+        view: { themeId: json.lists[0] ? json.lists[0].themeId : (json.themes[0] ? json.themes[0].id : null), listId: json.lists[0] ? json.lists[0].id : null },
+        play: { listId: json.lists[0] ? json.lists[0].id : null, trackId: json.lists[0] && json.lists[0].tracks[0] ? json.lists[0].tracks[0].id : null },
+        repeat: S.repeat, shuffle: S.shuffle, volume: S.volume, settings: S.settings };
+    } else if (json && Array.isArray(json.playlists)) {
+      next = migrateV1(json);
+    } else { alert('ミニプレイヤーのライブラリファイルとして読み取れませんでした。'); return; }
+    if (!confirm('今のライブラリを、このファイルの内容で置き換えますか？')) return;
+    S = next; stopPlayback(); save(); renderLibrary();
+    const first = viewList();
+    if (first && first.tracks[0]) playTrack(first.id, first.tracks[0].id, false);
+  } catch(e) { alert('ファイルを読み込めませんでした。'); }
+});
 
 </script>
 <script>
 
 'use strict';
-/* ---------- player engine: plain embed + postMessage channel (no IFrame API script) ---------- */
+/* ================= player engine: plain embed + postMessage (no IFrame API script) ================= */
 const stage = $('stage');
 const frame = document.createElement('iframe');
 frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
@@ -288,6 +523,8 @@ frame.allowFullscreen = true;
 stage.appendChild(frame);
 
 let P = { ready:false, state:-1, time:0, dur:0, loadTimer:null, errorTimer:null };
+let NP = { vid:null, title:'' };   /* now-playing runtime copy: survives deletion of the track */
+let ERRORS = 0;
 
 function showMsg(html){
   const m = $('msg');
@@ -307,52 +544,64 @@ function embedUrl(vid, autoplay, startSec){
   if (startSec && startSec > 0) u += '&start=' + Math.floor(startSec);
   return u;
 }
-function loadVid(vid, opts){
+function loadVid(vid, title, opts){
   opts = opts || {};
+  NP = { vid, title: title || '' };
   P.ready = false; P.state = -1; P.time = opts.start || 0; P.dur = 0;
   frame.src = embedUrl(vid, !!opts.autoplay, opts.start || 0);
-  updateLcd(); updatePlayIcon();
+  updateLcd(); updatePlayIcon(); updatePbInfo();
   clearTimeout(P.loadTimer);
   P.loadTimer = setTimeout(() => {
     if (!P.ready) {
-      const t = curTrack();
       showMsg('プレイヤーを読み込めませんでした。通信環境を確認して、ページを開き直してください。' +
-        (t ? ' <a href="https://www.youtube.com/watch?v=' + t.vid + '" target="_blank" rel="noopener">YouTubeで開く</a>' : ''));
+        ' <a href="https://www.youtube.com/watch?v=' + vid + '" target="_blank" rel="noopener">YouTubeで開く</a>');
     }
   }, 12000);
 }
-function playTrack(trackId, autoplay){
-  const p = curPlaylist(); if (!p) return;
-  const t = p.tracks.find(x => x.id === trackId); if (!t) return;
-  S.currentTrackId = t.id; save();
+function playTrack(listId, trackId, autoplay){
+  const l = listById(listId); if (!l) return;
+  const t = l.tracks.find(x => x.id === trackId); if (!t) return;
+  S.play.listId = l.id; S.play.trackId = t.id; save();
   showMsg('');
-  loadVid(t.vid, { autoplay: !!autoplay });
-  renderTracks(); updateLcd();
+  loadVid(t.videoId, t.title, { autoplay: !!autoplay });
+  renderLibrary();
+}
+function stopPlayback(){
+  S.play.listId = null; S.play.trackId = null;
+  NP = { vid: null, title: '' };
+  P.ready = false; P.state = -1; P.time = 0; P.dur = 0;
+  frame.src = 'about:blank';
+  updateLcd(); updatePlayIcon(); updatePbInfo();
 }
 function togglePlay(){
-  const t = curTrack();
-  if (!t) { const p = curPlaylist(); if (p && p.tracks.length) playTrack(p.tracks[0].id, true); return; }
-  if (P.state === 1) cmd('pauseVideo'); else cmd('playVideo');
+  const t = playTrackObj();
+  if (!t) {
+    const l = playList() || viewList();
+    if (l && l.tracks.length) playTrack(l.id, l.tracks[0].id, true);
+    return;
+  }
+  if (P.state === 1) cmd('pauseVideo'); else if (NP.vid) cmd('playVideo');
 }
 function step(d){
-  const p = curPlaylist(); if (!p || !p.tracks.length) return;
-  let i = p.tracks.findIndex(x => x.id === S.currentTrackId);
-  if (i < 0) i = 0;
+  const l = playList(); if (!l || !l.tracks.length) return;
+  const i = l.tracks.findIndex(x => x.id === S.play.trackId);
+  if (i < 0) { playTrack(l.id, l.tracks[0].id, true); return; }  /* current track was deleted: restart from the top */
   let j;
-  if (S.shuffle && p.tracks.length > 1) {
-    do { j = Math.floor(Math.random() * p.tracks.length); } while (j === i);
+  if (S.shuffle && l.tracks.length > 1) {
+    do { j = Math.floor(Math.random() * l.tracks.length); } while (j === i);
   } else {
     j = i + d;
-    if (j >= p.tracks.length) { if (S.repeat === 'off' && d > 0) return; j = 0; }
-    if (j < 0) j = p.tracks.length - 1;
+    if (j >= l.tracks.length) { if (S.repeat === 'off' && d > 0) return; j = 0; }
+    if (j < 0) j = l.tracks.length - 1;
   }
-  playTrack(p.tracks[j].id, true);
+  playTrack(l.id, l.tracks[j].id, true);
 }
 function onEnded(){
   if (S.repeat === 'one') { cmd('seekTo', [0, true]); cmd('playVideo'); return; }
-  const p = curPlaylist(); if (!p) return;
-  const i = p.tracks.findIndex(x => x.id === S.currentTrackId);
-  if (S.repeat === 'off' && i >= p.tracks.length - 1 && !S.shuffle) { updatePlayIcon(); return; }
+  const l = playList(); if (!l) return;
+  const i = l.tracks.findIndex(x => x.id === S.play.trackId);
+  if (i < 0) { if (l.tracks.length) playTrack(l.id, l.tracks[0].id, true); return; }
+  if (S.repeat === 'off' && i >= l.tracks.length - 1 && !S.shuffle) { updatePlayIcon(); return; }
   step(1);
 }
 window.addEventListener('message', e => {
@@ -365,31 +614,45 @@ window.addEventListener('message', e => {
   if (d.event === 'infoDelivery' && d.info) {
     if (typeof d.info.currentTime === 'number') P.time = d.info.currentTime;
     if (typeof d.info.duration === 'number' && d.info.duration > 0) P.dur = d.info.duration;
-    if (typeof d.info.playerState === 'number') { P.state = d.info.playerState; updatePlayIcon(); }
+    if (typeof d.info.playerState === 'number') {
+      P.state = d.info.playerState; updatePlayIcon();
+      if (P.state === 1) ERRORS = 0;
+    }
     updateLcd();
   }
   if (d.event === 'onStateChange') {
     P.state = d.info; updatePlayIcon();
+    if (d.info === 1) ERRORS = 0;
     if (d.info === 0) onEnded();
   }
   if (d.event === 'onError') {
-    const t = curTrack();
-    showMsg('この動画は埋め込みで再生できませんでした。' +
-      (t ? ' <a href="https://www.youtube.com/watch?v=' + t.vid + '" target="_blank" rel="noopener">YouTubeで開く</a>' : '') +
-      ' 次の曲へ進みます。');
+    ERRORS++;
+    const link = NP.vid ? ' <a href="https://www.youtube.com/watch?v=' + NP.vid + '" target="_blank" rel="noopener">YouTubeで開く</a>' : '';
+    if (ERRORS >= 3) {
+      showMsg('再生エラーが続いたため止めました。' + link);
+      return;
+    }
+    showMsg('この動画は埋め込みで再生できませんでした。' + link + ' 次の曲へ進みます。');
     clearTimeout(P.errorTimer);
     P.errorTimer = setTimeout(() => step(1), 2500);
   }
 });
 
-/* ---------- controls ---------- */
+/* ================= controls ================= */
 function fmt(s){ s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 function updateLcd(){
-  const t = curTrack();
-  $('lcdTitle').textContent = t ? t.title : '—';
+  const t = playTrackObj();
+  $('lcdTitle').textContent = t ? t.title : (NP.title || '—');
   $('lcdTime').textContent = fmt(P.time) + ' / ' + fmt(P.dur);
   const sk = $('seek');
   if (document.activeElement !== sk) sk.value = P.dur > 0 ? Math.round(P.time / P.dur * 1000) : 0;
+}
+function updatePbInfo(){
+  const l = playList();
+  if (!l) { $('pbInfo').textContent = '再生中：—'; return; }
+  const th = themeById(l.themeId);
+  const i = l.tracks.findIndex(x => x.id === S.play.trackId);
+  $('pbInfo').textContent = '再生中：' + (th ? th.name + '／' : '') + l.name + (i >= 0 ? ' ・ ' + (i + 1) + '/' + l.tracks.length : '');
 }
 function updatePlayIcon(){
   const playing = P.state === 1 || P.state === 3;
@@ -416,19 +679,35 @@ $('btnRepeat').onclick = () => {
 function paintShuffle(){ $('btnShuffle').classList.toggle('on', !!S.shuffle); $('btnShuffle').title = 'シャッフル：' + (S.shuffle ? 'オン' : 'オフ'); }
 $('btnShuffle').onclick = () => { S.shuffle = !S.shuffle; save(); paintShuffle(); };
 
+/* pin (scroll lock for the video) */
+function paintPin(){
+  $('btnPin').classList.toggle('on', !!S.settings.pin);
+  document.body.classList.toggle('pin', !!S.settings.pin);
+}
+$('btnPin').onclick = () => { S.settings.pin = !S.settings.pin; save(); paintPin(); };
 
-/* ---------- bar mode ---------- */
+/* bar mode */
 function paintModeBtns(){
   $('btnBar').textContent = document.body.classList.contains('bar') ? '戻す' : 'バー';
 }
 $('btnBar').onclick = () => { document.body.classList.toggle('bar'); paintModeBtns(); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { document.body.classList.remove('bar'); paintModeBtns(); } });
 
-/* ---------- init ---------- */
+/* ================= init ================= */
 function init(){
-  paintRepeat(); paintShuffle(); renderAll();
-  const t = curTrack() || (curPlaylist() && curPlaylist().tracks[0]);
-  if (t) { S.currentTrackId = t.id; loadVid(t.vid, { autoplay: false }); renderTracks(); updateLcd(); }
+  /* validate view/play references after load or import */
+  if (!viewList()) { const f = S.lists[0]; S.view.listId = f ? f.id : null; S.view.themeId = f ? f.themeId : (S.themes[0] ? S.themes[0].id : null); }
+  if (S.play.listId && !playList()) { S.play.listId = null; S.play.trackId = null; }
+  paintRepeat(); paintShuffle(); paintPin();
+  renderLibrary();
+  const t = playTrackObj() || (() => { const l = playList() || viewList(); return l && l.tracks[0] ? { listId: l.id, track: l.tracks[0] } : null; })();
+  if (t) {
+    if (t.track) { S.play.listId = t.listId; S.play.trackId = t.track.id; loadVid(t.track.videoId, t.track.title, { autoplay: false }); }
+    else loadVid(t.videoId, t.title, { autoplay: false });
+    save();
+  }
+  updateLcd(); updatePbInfo();
+  setTimeout(checkClipboard, 800);
 }
 init();
 
