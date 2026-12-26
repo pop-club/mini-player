@@ -407,9 +407,9 @@
   .lrow .lplay{width:24px;height:24px;margin-right:2px}
   .lrow .lplay::before{font-size:10px}
   /* 編集などの画面を開いている間は、後ろのページを動かさない（スクロールが二重にならないように） */
-  html:has(.morg.open,.sharemodal.open,.picker.open,.scanmodal.open,.qrmodal.open,.sheet.open),
-  body:has(.morg.open,.sharemodal.open,.picker.open,.scanmodal.open,.qrmodal.open,.sheet.open){overflow:hidden !important}
-  .morgbody,.sharetree{overscroll-behavior:contain}
+  html:has(.morg.open,.sharemodal.open,.picker.open,.scanmodal.open,.qrmodal.open,.sheet.open,.ddmenu.open),
+  body:has(.morg.open,.sharemodal.open,.picker.open,.scanmodal.open,.qrmodal.open,.sheet.open,.ddmenu.open){overflow:hidden !important}
+  .morgbody,.sharetree,.ddmenu{overscroll-behavior:contain}
   .xhead{font-size:12px;font-weight:700;color:var(--dim);border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
   .xbtns{display:flex;gap:8px;margin-top:6px}
   .xbtns .btn{flex:1;min-height:42px}
@@ -1383,6 +1383,15 @@ function renderSelect(){
   const p = viewList(); const th = themeById(S.view.themeId);
   $('ddLabel').textContent = S.view.mode === 'theme' ? (th ? themeName(th) : '—') : (p ? nums[p.id] + '. ' + dispName(p) : '—');
 }
+/* 開いた一覧は画面の中に収める（後ろはスクロールしないので、はみ出すと下が選べなくなる） */
+new MutationObserver(recs => recs.forEach(r => {
+  const m = r.target;
+  if (!m.classList || !m.classList.contains('ddmenu') || !m.classList.contains('open')) return;
+  const bar = $('tabbar').offsetHeight;
+  const room = window.innerHeight - bar - m.getBoundingClientRect().top - 8;
+  const h = Math.max(160, Math.min(room, window.innerHeight * .7)) + 'px';
+  if (m.style.maxHeight !== h) m.style.maxHeight = h;
+})).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
 function closeDd(){ document.querySelectorAll('.ddmenu.open').forEach(m => m.classList.remove('open')); }
 $('ddBtn').onclick = e => { e.stopPropagation(); $('ddMenu').classList.toggle('open'); };
 document.addEventListener('click', e => { if (!e.target.closest('.listdd')) closeDd(); });
