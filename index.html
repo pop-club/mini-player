@@ -1472,7 +1472,17 @@ $('tabStage').onclick = () => {
   const order = ['normal', 'small', 'max'];
   S.settings.stageSize = order[(order.indexOf(stageSize()) + 1) % order.length];
   save(); paintStage();
+  if (S.settings.stageSize === 'max') {
+    const el = document.querySelector('.stagewrap');
+    const fn = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (fn) { try { const r = fn.call(el); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
+  } else if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+  }
 };
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && stageSize() === 'max') { S.settings.stageSize = 'normal'; save(); paintStage(); }
+});
 $('tabSearch').onclick = () => {
   const row = $('searchRow');
   const willOpen = !row.classList.contains('open');
