@@ -244,6 +244,13 @@
   #btnRepeat{position:relative}
   .repbadge{position:absolute;right:0;bottom:0;width:13px;height:13px;border-radius:50%;background:#35c759;color:#0b2013;font-size:9px;font-weight:800;line-height:13px;text-align:center;display:none}
   .repbadge.show{display:block}
+  .qrmodal{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:center;justify-content:center;z-index:300;padding:16px}
+  .qrmodal.open{display:flex}
+  .qrcard{background:#17171d;border:1px solid #2c2c38;border-radius:14px;padding:18px;text-align:center;max-width:380px;width:100%}
+  .qrtitle{font-weight:700;margin-bottom:12px}
+  .qrbox{background:#fff;border-radius:10px;padding:12px;display:inline-block}
+  .qrbox svg{width:min(72vw,300px);height:auto;display:block}
+  .qrnote{color:#9a9aad;font-size:12px;margin:12px 0;line-height:1.6}
   .eq{display:inline-flex;align-items:flex-end;gap:2px;height:13px;flex:none}
   .eq i{width:3px;background:var(--accent);border-radius:1px;transform-origin:bottom;animation:eqb .9s ease-in-out infinite}
   .eq i:nth-child(1){height:55%;animation-delay:0s}
@@ -479,6 +486,15 @@
     <button class="btn ghost small" id="menuCancel">やめる</button>
   </div>
 </div>
+  <div class="qrmodal" id="qrModal">
+    <div class="qrcard">
+      <div class="qrtitle" id="qrTitle"></div>
+      <div class="qrbox" id="qrBox"></div>
+      <div class="qrnote">相手のカメラで読み取ると、その人のライブラリにこのリストが追加されます</div>
+      <button class="btn" id="qrClose">閉じる</button>
+    </div>
+  </div>
+<script src="qr.js"></script>
 <script>
 
 'use strict';
@@ -1557,6 +1573,7 @@ function manageListMenu(p, refresh){
     { label: 'リスト名を変更', fn: () => renameListFlow(p, refresh) },
     { label: !p.locked ? 'ロックする' : (UL.has(p.id) ? 'ロックし直す' : 'ロックを外す'), fn: () => lockFlow(p, refresh) },
     { label: 'このリストを書き出す', fn: () => doExportList(p) },
+    { label: 'QRで渡す', fn: () => openListQr(p) },
     { label: 'テーマ名を変更', fn: () => { if (th) { renameTheme(th.id); refresh(); } } },
     ...(th && !th.system ? [{ label: !th.locked ? 'テーマをロックする' : (UT.has(th.id) ? 'テーマをロックし直す' : 'テーマのロックを外す'), fn: () => themeLockFlow(th, refresh) }] : []),
     { label: 'リストを削除', danger: true, fn: () => deleteListFlow(p, refresh) },
@@ -2357,6 +2374,65 @@ try {
   const m = raw.match(/https?:\/\/\S+/);
   if (m) { history.replaceState(null, '', location.pathname); setTimeout(() => offerShared(m[0]), 500); }
 } catch(e) {}
+
+/* --- share a list by QR: the code is a link into this player with the list in its fragment --- */
+function listShareUrl(l){
+  const th = themeById(l.themeId);
+  const yt = [], links = [];
+  tracksOf(l).forEach(t => { if (t.type === 'youtube' && t.videoId) yt.push(t.videoId); else if (t.url) links.push(t.url); });
+  const p = new URLSearchParams();
+  p.set('q', '1');
+  if (th) p.set('th', themeName(th));
+  p.set('n', dispName(l));
+  if (yt.length) p.set('v', yt.join(','));
+  if (links.length) p.set('l', links.join('|'));
+  return location.origin + location.pathname + '#' + p.toString();
+}
+function openListQr(l){
+  if (!tracksAccessible(l)) { alert('ロック中のリストは渡せません。先にロックを外してください。'); return; }
+  if (typeof qrcode !== 'function') { alert('QRの準備ができていません。'); return; }
+  const url = listShareUrl(l);
+  if (url.length > 1400) { alert('曲が多すぎてQRに入りません。ファイルで渡してください。'); return; }
+  let qr = null;
+  for (let t = 4; t <= 40 && !qr; t++) { try { const c = qrcode(t, 'M'); c.addData(url); c.make(); qr = c; } catch (e) {} }
+  if (!qr) { alert('QRを作れませんでした。ファイルで渡してください。'); return; }
+  $('qrTitle').textContent = dispName(l);
+  $('qrBox').innerHTML = qr.createSvgTag(3, 4);
+  $('qrModal').classList.add('open');
+}
+$('qrClose').onclick = () => $('qrModal').classList.remove('open');
+$('qrModal').addEventListener('click', e => { if (e.target === $('qrModal')) $('qrModal').classList.remove('open'); });
+async function receiveSharedList(){
+  if (!location.hash || location.hash.indexOf('#q=') !== 0) return;
+  let p; try { p = new URLSearchParams(location.hash.slice(1)); } catch (e) { return; }
+  if (!p || p.get('q') !== '1') return;
+  history.replaceState(null, '', location.pathname + location.search);
+  const name = (p.get('n') || '無題').trim() || '無題';
+  const vids = (p.get('v') || '').split(',').map(s => s.trim()).filter(Boolean);
+  const urls = (p.get('l') || '').split('|').map(s => s.trim()).filter(Boolean);
+  if (!vids.length && !urls.length) return;
+  if (!confirm('再生リスト「' + name + '」（' + (vids.length + urls.length) + '曲）を追加しますか？')) return;
+  let th = S.themes.find(t => !t.locked && t.name === p.get('th')) || null;
+  if (!th && p.get('th')) { th = mkTheme(p.get('th')); S.themes.push(th); }
+  if (!th) th = themeById(S.view.themeId) || S.themes[0];
+  let landed = null;
+  if (vids.length) {
+    const nl = mkList(th.id, name, []);
+    S.lists.push(nl); save(); renderLibrary();
+    for (const v of vids) { try { await addTrackTo(nl, v); } catch (e) {} }
+    landed = nl;
+  }
+  if (urls.length) {
+    const lt = linkListFor(th.id);
+    urls.forEach(u => { const det = detectSite(u) || { type: 'link', site: 'LINK' }; tracksOf(lt).push(mkTypedTrack(u, det)); });
+    touchList(lt); save();
+    if (!landed) landed = lt;
+  }
+  if (landed) setView(landed.id);
+  renderLibrary();
+  showMsg('再生リスト「' + name + '」を追加しました');
+}
+receiveSharedList();
 
 /* --- Media Session: OS media keys / lock-screen controls --- */
 function updateMediaSession(){
