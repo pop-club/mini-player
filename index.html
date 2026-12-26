@@ -416,6 +416,14 @@
   .xnote{font-size:11.5px;color:var(--dim);margin-top:6px;line-height:1.5}
   .sheetbox{max-height:90vh;max-height:90dvh;overflow:auto}
   @media (max-width:720px){ #btnShareAdd{display:none} }
+  /* スマホ縦: デッキは1行にして動画の下に固定。▾ で全部の操作を開く */
+  #miniMore{display:none;font-size:14px}
+  .minideck.inline{display:flex;position:static;margin-top:4px;border-radius:8px;border:1px solid #000;box-shadow:none}
+  .minideck.inline #miniMore{display:inline-flex;align-items:center;justify-content:center}
+  body.compact:not(.deckopen) #deck{padding:0;border:0;background:none;box-shadow:none}
+  body.compact:not(.deckopen) #deck > .lcd, body.compact:not(.deckopen) #deck > .seekrow, body.compact:not(.deckopen) #deck > .transport{display:none}
+  /* 映像なし（デッキのみ）は、縮めずに2段のまま上に固定 */
+  @media (max-width:720px) and (min-height:501px){ body.bar #deck{position:sticky;top:0;z-index:31} }
 </style>
 </head>
 <body>
@@ -603,6 +611,7 @@
     <button class="dbtn" id="miniPlay" title="再生／一時停止"><svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
     <button class="dbtn" id="miniNext" title="次へ"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5l10.5 7L4 19z"/></svg></button>
     <input type="range" id="miniSeek" min="0" max="1000" value="0" aria-label="再生位置">
+    <button class="dbtn" id="miniMore" title="音量などを開く" aria-expanded="false">▾</button>
   </div>
 <input type="file" id="fileQr" accept="image/*" hidden>
 <input type="file" id="fileReceive" accept=".json,application/json" hidden>
@@ -2355,9 +2364,11 @@ function followCur(){
     return;
   }
   const wrap = document.querySelector('.stagewrap');
-  const stuck = getComputedStyle(wrap).position === 'sticky' ? wrap.offsetHeight : 0;
-  const mini = 46;                                             // 小さなデッキの高さ
-  window.scrollTo({ top: Math.max(0, window.scrollY + anchor.getBoundingClientRect().top - stuck - mini - 4), behavior: 'smooth' });
+  // 上に固定されている分（動画＋1行デッキ、または映像なしの2段デッキ）を避ける
+  let cover;
+  if (getComputedStyle($('deck')).position === 'sticky') cover = $('deck').offsetHeight;
+  else cover = (getComputedStyle(wrap).position === 'sticky' ? wrap.offsetHeight : 0) + (document.body.classList.contains('compact') ? 0 : 46);
+  window.scrollTo({ top: Math.max(0, window.scrollY + anchor.getBoundingClientRect().top - cover - 4), behavior: 'smooth' });
 }
 function step(d, auto){
   const q = playQueue(); if (!q.length) return;
@@ -2461,16 +2472,32 @@ $('miniPlay').onclick = togglePlay;
 $('miniNext').onclick = () => step(1);
 $('miniPrev').onclick = () => step(-1);
 $('miniSeek').addEventListener('input', () => { $('seek').value = $('miniSeek').value; $('seek').dispatchEvent(new Event('input')); });
-/* デッキが画面の外に出たら、動画の下に小さなデッキを出す */
+/* スマホ縦は1行デッキを動画と一緒に固定。それ以外は、デッキが画面の外に出たときだけ出す */
+const COMPACT_MQ = matchMedia('(max-width:720px) and (min-height:501px)');
 function paintMini(){
-  const stage = document.querySelector('.stagewrap').getBoundingClientRect();
+  const m = $('miniDeck'), wrap = document.querySelector('.stagewrap');
+  const inline = COMPACT_MQ.matches && !document.body.classList.contains('bar') && !document.body.classList.contains('maxstage');
+  document.body.classList.toggle('compact', inline);
+  const home = inline ? wrap : document.body;
+  if (m.parentElement !== home) home.appendChild(m);
+  m.classList.toggle('inline', inline);
+  if (inline) { m.classList.remove('on'); m.style.top = ''; return; }
+  const stage = wrap.getBoundingClientRect();
   const top = stage.height ? Math.max(0, stage.bottom) : 0;
   const on = !document.body.classList.contains('maxstage') && window.scrollY > 0 && $('deck').getBoundingClientRect().bottom < top + 44;
-  $('miniDeck').classList.toggle('on', on);
-  if (on) $('miniDeck').style.top = top + 'px';
+  m.classList.toggle('on', on);
+  if (on) m.style.top = top + 'px';
 }
+$('miniMore').onclick = () => {
+  const open = document.body.classList.toggle('deckopen');
+  $('miniMore').textContent = open ? '▴' : '▾';
+  $('miniMore').setAttribute('aria-expanded', String(open));
+  if (open) window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+COMPACT_MQ.addEventListener('change', paintMini);
 window.addEventListener('scroll', paintMini, { passive: true });
 window.addEventListener('resize', paintMini);
+requestAnimationFrame(paintMini);
 $('seek').addEventListener('input', () => {
   if (P.dur > 0) { const to = $('seek').value / 1000 * P.dur; cmd('seekTo', [to, true]); P.time = to; updateLcd(); }
 });
