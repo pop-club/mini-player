@@ -256,7 +256,7 @@
 </div>
 <div class="picker" id="movePicker">
   <div class="pickerbox">
-    <div class="pickertitle">移動先の再生リスト</div>
+    <div class="pickertitle" id="moveTitle">移動先の再生リスト</div>
     <div id="moveList"></div>
     <button class="btn ghost small" id="moveCancel">やめる</button>
   </div>
@@ -493,20 +493,35 @@ $('undoBtn').onclick = () => { const u = undoSlot; hideUndo(); if (u) { u.restor
 $('undoClose').onclick = hideUndo;
 
 /* ================= move a track to another list ================= */
-function openMovePicker(srcList, track){
+function openMovePicker(srcList, track, mode){
   const compatible = l => tracksAccessible(l) && l.id !== srcList.id &&
     (track.type === 'youtube' ? l.kind !== 'links' : l.kind === 'links');
   const cands = S.lists.filter(compatible);
-  if (!cands.length) { alert('移動できる再生リストがありません。'); return; }
+  if (!cands.length) { alert((mode === 'copy' ? 'コピー' : '移動') + 'できる再生リストがありません。'); return; }
+  $('moveTitle').textContent = (mode === 'copy' ? 'コピー先' : '移動先') + 'の再生リスト';
   const box = $('moveList'); box.innerHTML = '';
   cands.forEach(l => {
     const th = themeById(l.themeId);
     const b = document.createElement('button'); b.className = 'pickitem';
     b.textContent = (th ? th.name + '／' : '') + dispName(l);
-    b.onclick = () => { closeMovePicker(); doMoveTrack(srcList, track, l); };
+    b.onclick = () => { closeMovePicker(); if (mode === 'copy') doCopyTrack(srcList, track, l); else doMoveTrack(srcList, track, l); };
     box.appendChild(b);
   });
   $('movePicker').classList.add('open');
+}
+function doCopyTrack(src, track, dst){
+  const clone = JSON.parse(JSON.stringify(track));
+  clone.id = uid();
+  clone.updatedAt = nowIso();
+  tracksOf(dst).push(clone);
+  touchList(dst); save(); renderLibrary();
+  showUndo('「' + track.title + '」を「' + dispName(dst) + '」へコピーしました', () => {
+    const dl = listById(dst.id); if (!dl || !tracksAccessible(dl)) return;
+    const arr = tracksOf(dl);
+    const i = arr.findIndex(x => x.id === clone.id);
+    if (i >= 0) arr.splice(i, 1);
+    touchList(dl);
+  });
 }
 function doMoveTrack(src, track, dst){
   const sArr = tracksOf(src);
@@ -678,7 +693,10 @@ function buildTrackRow(l, t, i){
   }));
   ops.appendChild(mk('↑', '上へ', () => moveTrackIn(l, i, -1)));
   ops.appendChild(mk('↓', '下へ', () => moveTrackIn(l, i, 1)));
-  ops.appendChild(mk('⇄', '別の再生リストへ移動', () => openMovePicker(l, t)));
+  ops.appendChild(mk('⇄', '別の再生リストへ移動／コピー', () => openMenu('「' + t.title + '」', [
+    { label: '別の再生リストへ移動', fn: () => openMovePicker(l, t, 'move') },
+    { label: '別の再生リストへコピー', fn: () => openMovePicker(l, t, 'copy') }
+  ])));
   ops.appendChild(mk('✕', '削除', () => {
     const removed = arr[i];
     arr.splice(i, 1); touchList(l); save(); renderLibrary(); renderLinkWait();
