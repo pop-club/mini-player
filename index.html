@@ -1398,11 +1398,29 @@ function renderBackup(){
   if (!lb) {
     el.textContent = total ? 'バックアップ：まだありません' : '';
     el.className = 'bk' + (total ? ' warn' : '');
+    if (!total) return;
+    const snap0 = el.textContent;
+    storageState().then(st => {
+      if (!st || el.textContent !== snap0) return;
+      let line = '保存：' + (st.persisted ? 'この端末に固定済み' : 'ブラウザ次第で消える場合があります');
+      const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone;
+      if (!st.persisted && !standalone) line += '／ホーム画面に追加すると消えにくくなります';
+      el.textContent = snap0 + ' ・ ' + line;
+    });
     return;
   }
   const days = Math.floor((Date.now() - lb.getTime()) / 86400000);
   el.textContent = '最終バックアップ：' + (days <= 0 ? '今日' : days + '日前');
   el.className = 'bk' + (days >= 7 && total ? ' warn' : '');
+  const snap = el.textContent;
+  storageState().then(st => {
+    if (!st || el.textContent !== snap) return;
+    let line = '保存：' + (st.persisted ? 'この端末に固定済み' : 'ブラウザ次第で消える場合があります');
+    if (st.usage) line += '（' + (st.usage / 1048576).toFixed(1) + 'MB）';
+    const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone;
+    if (!st.persisted && !standalone) line += '／ホーム画面に追加すると消えにくくなります';
+    el.textContent = snap ? snap + ' ・ ' + line : line;
+  });
 }
 function renderLibrary(){ renderSide(); renderSelect(); renderTracks(); applySearch(); renderBackup(); if (typeof renderLinkWait === 'function') renderLinkWait(); if (ORG) renderOrg(); }
 function moveTrackIn(l, i, d){
@@ -1538,6 +1556,7 @@ function manageListMenu(p, refresh){
   const items = [
     { label: 'リスト名を変更', fn: () => renameListFlow(p, refresh) },
     { label: !p.locked ? 'ロックする' : (UL.has(p.id) ? 'ロックし直す' : 'ロックを外す'), fn: () => lockFlow(p, refresh) },
+    { label: 'このリストを書き出す', fn: () => doExportList(p) },
     { label: 'テーマ名を変更', fn: () => { if (th) { renameTheme(th.id); refresh(); } } },
     ...(th && !th.system ? [{ label: !th.locked ? 'テーマをロックする' : (UT.has(th.id) ? 'テーマをロックし直す' : 'テーマのロックを外す'), fn: () => themeLockFlow(th, refresh) }] : []),
     { label: 'リストを削除', danger: true, fn: () => deleteListFlow(p, refresh) },
@@ -1977,6 +1996,32 @@ document.addEventListener('drop', async e => {
 });
 
 /* ================= JSON export / import ================= */
+let INSTALL_EVT = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); INSTALL_EVT = e; });
+if (navigator.storage && navigator.storage.persist) { try { navigator.storage.persist(); } catch (e) {} }
+async function storageState(){
+  if (!navigator.storage) return null;
+  try {
+    const persisted = navigator.storage.persisted ? await navigator.storage.persisted() : false;
+    const est = navigator.storage.estimate ? await navigator.storage.estimate() : {};
+    return { persisted, usage: est.usage || 0 };
+  } catch (e) { return null; }
+}
+function doExportList(l){
+  if (!tracksAccessible(l)) { alert('ロック中のリストは書き出せません。先にロックを外してください。'); return; }
+  const th = themeById(l.themeId);
+  const data = { format: 'mini-player-list', version: 1, exportedAt: nowIso(), appVersion: APP_VERSION,
+    themeName: th ? themeName(th) : '',
+    list: { name: dispName(l), kind: l.kind || 'normal', tracks: tracksOf(l).map(t => ({ ...t })) } };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  const d = new Date();
+  const ymd = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'mini-player-list-' + dispName(l).replace(/[\/:*?"<>|]/g, '_') + '-' + ymd + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
 function doExport(){
   const data = { format: 'mini-player-library', version: 2, exportedAt: nowIso(), appVersion: APP_VERSION, themes: S.themes, lists: S.lists };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -1989,16 +2034,33 @@ function doExport(){
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   S.settings.lastBackupAt = nowIso(); save(); renderBackup();
 }
-$('btnLibMenu').onclick = () => openMenu('ライブラリ', [
-  { label: '書き出し（バックアップ）', fn: doExport },
-  { label: '読み込み', fn: () => $('fileImport').click() }
-]);
+$('btnLibMenu').onclick = () => {
+  const items = [
+    { label: '書き出し（バックアップ）', fn: doExport },
+    { label: '読み込み（全体の置き換え／リストの追加）', fn: () => $('fileImport').click() }
+  ];
+  if (INSTALL_EVT) items.push({ label: 'アプリとして追加（保存が消えにくくなります）', fn: async () => { try { await INSTALL_EVT.prompt(); } catch (e) {} INSTALL_EVT = null; } });
+  openMenu('ライブラリ', items);
+};
 $('fileImport').addEventListener('change', async () => {
   const f = $('fileImport').files[0];
   $('fileImport').value = '';
   if (!f) return;
   try {
     const json = JSON.parse(await f.text());
+    if (json && json.format === 'mini-player-list' && json.list) {
+      const name = ((json.list.name || '') + '').trim() || '無題';
+      let th = S.themes.find(t => !t.locked && t.name === json.themeName) || null;
+      if (!th && json.themeName) { th = mkTheme(json.themeName); S.themes.push(th); }
+      if (!th) th = themeById(S.view.themeId) || S.themes[0];
+      const tracks = (Array.isArray(json.list.tracks) ? json.list.tracks : []).map(t => ({ ...t, id: uid() }));
+      const nl = mkList(th.id, name, tracks);
+      if (json.list.kind === 'links') nl.kind = 'links';
+      S.lists.push(nl);
+      save(); setView(nl.id); renderLibrary();
+      showMsg('再生リスト「' + name + '」を追加しました');
+      return;
+    }
     let next = null;
     if (json && json.format === 'mini-player-library' && Array.isArray(json.themes) && Array.isArray(json.lists)) {
       if (json.version !== 2) { alert('対応していないバージョンのファイルです（version: ' + json.version + '）'); return; }
