@@ -2500,8 +2500,25 @@ function updatePbInfo(){
   else { const l = playList(); const th = l ? themeById(l.themeId) : null; label = (th ? themeName(th) + '／' : '') + (l ? listNumbers()[l.id] + '. ' + dispName(l) : ''); }
   $('pbInfo').textContent = '再生中：' + label + (i >= 0 ? ' ・ ' + (i + 1) + '/' + q.length : '');
 }
+/* 再生している間は、画面が自動で消えないようにする（対応していない端末では何もしない） */
+let WAKE = null, WAKE_ASKING = false;
+async function syncWake(){
+  if (!('wakeLock' in navigator)) return;
+  const want = () => (P.state === 1 || P.state === 3) && !document.hidden;
+  if (!want()) { if (WAKE) { const w = WAKE; WAKE = null; w.release().catch(() => {}); } return; }
+  if (WAKE || WAKE_ASKING) return;
+  WAKE_ASKING = true;
+  try {
+    const w = await navigator.wakeLock.request('screen');
+    w.addEventListener('release', () => { if (WAKE === w) WAKE = null; });
+    if (want()) WAKE = w; else w.release().catch(() => {});
+  } catch (e) {}   // 省電力モードなどで断られることがある
+  WAKE_ASKING = false;
+}
+document.addEventListener('visibilitychange', () => syncWake());
 function updatePlayIcon(){
   const playing = P.state === 1 || P.state === 3;
+  syncWake();
   document.body.classList.toggle('paused', !playing);
   $('icoPlay').style.display = playing ? 'none' : '';
   $('icoPause').style.display = playing ? '' : 'none';
