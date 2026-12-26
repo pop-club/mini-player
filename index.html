@@ -78,14 +78,12 @@
   .track .ops .iconbtn{padding:3px 6px;font-size:11px}
   .empty{color:var(--dim);font-size:13px;padding:12px 2px;line-height:1.7}
 
-  /* compact mode: the window itself becomes the mini player */
-  body.compact header, body.compact .rail{display:none}
-  body.compact .layout{grid-template-columns:minmax(0,1fr);max-width:none}
-  body.compact .watch{padding:8px;height:100dvh;display:flex;flex-direction:column}
-  body.compact .stage{flex:1 1 auto;aspect-ratio:auto;min-height:0}
-  body.compact .vtitle{margin-top:8px}
-  body.compact .vtitle .t{font-size:13.5px}
-  body.compact .vol, body.compact #btnRepeat, body.compact #btnShuffle, body.compact .csep{display:none}
+  /* theater mode: video takes the full width */
+  body.theater .layout{grid-template-columns:minmax(0,1fr);max-width:none}
+  body.theater .watch{--tw:min(100%,calc((100dvh - 165px)*16/9));display:flex;flex-direction:column;align-items:center;padding:12px 12px 4px}
+  body.theater .stage{width:var(--tw)}
+  body.theater .vtitle,body.theater .seek,body.theater .controls{width:var(--tw)}
+  body.theater .rail{border-left:0;border-top:1px solid var(--line);max-width:960px;margin:0 auto;width:100%}
 </style>
 </head>
 <body>
@@ -107,8 +105,7 @@
       <button class="cbtn" id="btnRepeat" title="リピート"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
       <button class="cbtn" id="btnShuffle" title="シャッフル"><svg viewBox="0 0 24 24"><path d="M10.6 9.5 12 8.1 8.9 5H4v2h4.1l2.5 2.5zm3.8 5L12 12.1l-1.4 1.4 2.4 2.4-1.6 1.6H4v2h8.1l3.2-3.2 2.6 2.6H22v-2h-2.6l-5-5zM22 5h-4.1l-1.9 1.9 1.4 1.4L19 6.7V9h3V5z" transform="scale(0.92)"/></svg></button>
       <div class="vol"><span>音量</span><input type="range" id="vol" min="0" max="100" value="80"></div>
-      <button class="tbtn" id="btnCompact" title="縮小モード（ウィンドウを小さくして隅に置く）">縮小</button>
-      <button class="tbtn" id="btnExpand" title="通常モードに戻す" style="display:none">通常モード</button>
+      <button class="tbtn" id="btnMode" title="シアターモード切替">シアター</button>
     </div>
     <div class="msg" id="msg"></div>
   </div>
@@ -422,41 +419,17 @@ function paintShuffle(){ $('btnShuffle').classList.toggle('on', !!S.shuffle); $(
 $('btnShuffle').onclick = () => { S.shuffle = !S.shuffle; save(); paintShuffle(); };
 
 
-/* ---------- compact (window-shrink) mode ---------- */
-function paintCompactBtns(){
-  const on = document.body.classList.contains('compact');
-  $('btnCompact').style.display = on ? 'none' : '';
-  $('btnExpand').style.display = on ? '' : 'none';
+/* ---------- theater mode ---------- */
+function setTheater(on){
+  document.body.classList.toggle('theater', on);
+  $('btnMode').textContent = on ? '通常モード' : 'シアター';
 }
-function setCompact(on){
-  document.body.classList.toggle('compact', on);
-  paintCompactBtns();
-  showMsg(on ? '縮小モード。ウィンドウを小さくして、画面の隅に置いてください。' : '');
-}
-$('btnCompact').onclick = () => {
-  const p = curPlaylist(); const t = curTrack();
-  const hash = '#compact&t=' + (t ? t.id : '') + '&sec=' + Math.floor(P.time);
-  const w = window.open(location.pathname + hash, 'miniplayer-compact', 'width=480,height=340,popup=yes');
-  if (w) { cmd('pauseVideo'); showMsg('小さいウィンドウで開きました。'); }
-  else setCompact(true);
-};
-$('btnExpand').onclick = () => {
-  if (window.opener) { window.resizeTo(1120, 760); }
-  setCompact(false);
-};
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('compact') && !window.opener) setCompact(false); });
+$('btnMode').onclick = () => setTheater(!document.body.classList.contains('theater'));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') setTheater(false); });
 
 /* ---------- init ---------- */
 function init(){
   paintRepeat(); paintShuffle(); renderAll();
-  if (location.hash.startsWith('#compact')) {
-    document.body.classList.add('compact'); paintCompactBtns();
-    const m = location.hash.match(/t=([\w-]+)/), s = location.hash.match(/sec=(\d+)/);
-    const p = curPlaylist();
-    const t = (p && m) ? p.tracks.find(x => x.id === m[1]) : null;
-    if (t) { S.currentTrackId = t.id; loadVid(t.vid, { autoplay: true, start: s ? Number(s[1]) : 0 }); renderTracks(); updateLcd(); }
-    return;
-  }
   const t = curTrack() || (curPlaylist() && curPlaylist().tracks[0]);
   if (t) { S.currentTrackId = t.id; loadVid(t.vid, { autoplay: false }); renderTracks(); updateLcd(); }
 }
