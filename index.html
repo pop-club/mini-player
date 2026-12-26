@@ -207,6 +207,38 @@ function mkLinkTrack(url){
   try { host = new URL(url).hostname; } catch(e) {}
   return { id: uid(), type: 'link', title: url, url, videoId: null, author: host, duration: null, addedAt: nowIso(), notes: '', tags: [], meta: {} };
 }
+/* classify a URL by site: returns the track type, a display label, and an embed URL when one can be built */
+function detectSite(url){
+  let u; try { u = new URL(url); } catch(e) { return null; }
+  const h = u.hostname.replace(/^www\./, ''), path = u.pathname;
+  if (h === 'youtu.be' || h.endsWith('youtube.com')) return { type: 'youtube', site: 'YouTube' };
+  if (h.endsWith('vimeo.com')) { const m = path.match(/\/(\d+)/); return { type: 'vimeo', site: 'Vimeo', embedUrl: m ? 'https://player.vimeo.com/video/' + m[1] : null }; }
+  if (h.endsWith('soundcloud.com')) return { type: 'soundcloud', site: 'SoundCloud', embedUrl: 'https://w.soundcloud.com/player/?url=' + encodeURIComponent(url) };
+  if (h.endsWith('nicovideo.jp')) { const m = path.match(/\/(?:watch\/)?((?:sm|nm|so)?\d+)/); return { type: 'niconico', site: 'ニコニコ', embedUrl: m ? 'https://embed.nicovideo.jp/watch/' + m[1] : null }; }
+  if (h.endsWith('twitch.tv')) {
+    const mv = path.match(/^\/videos\/(\d+)/), mc = path.match(/^\/([\w]+)/);
+    const q = mv ? 'video=' + mv[1] : mc ? 'channel=' + mc[1] : null;
+    return { type: 'twitch', site: 'Twitch', embedUrl: q ? 'https://player.twitch.tv/?' + q + '&parent=' + location.hostname : null };
+  }
+  if (h.endsWith('dailymotion.com') || h === 'dai.ly') { const m = path.match(/\/video\/([\w]+)/) || path.match(/^\/([\w]+)$/); return { type: 'dailymotion', site: 'Dailymotion', embedUrl: m ? 'https://www.dailymotion.com/embed/video/' + m[1] : null }; }
+  if (h.endsWith('bilibili.com')) { const m = path.match(/\/(BV[\w]+)/); return { type: 'bilibili', site: 'bilibili', embedUrl: m ? 'https://player.bilibili.com/player.html?bvid=' + m[1] + '&page=1' : null }; }
+  if (h.endsWith('youku.com')) return { type: 'youku', site: 'Youku' };
+  if (h.endsWith('rumble.com')) return { type: 'rumble', site: 'Rumble' };
+  if (h.endsWith('odysee.com')) return { type: 'odysee', site: 'Odysee' };
+  if (h.endsWith('tiktok.com')) return { type: 'tiktok', site: 'TikTok' };
+  if (h === 'x.com' || h.endsWith('twitter.com')) return { type: 'x', site: 'X' };
+  if (h.endsWith('pornhub.com')) { const vk = u.searchParams.get('viewkey'); return { type: 'pornhub', site: 'Pornhub', embedUrl: vk ? 'https://www.pornhub.com/embed/' + vk : null }; }
+  if (h.endsWith('xvideos.com')) { const m = path.match(/video(\d+)/); return { type: 'xvideos', site: 'Xvideos', embedUrl: m ? 'https://www.xvideos.com/embedframe/' + m[1] : null }; }
+  if (h.endsWith('xhamster.com')) return { type: 'xhamster', site: 'xHamster' };
+  if (h.endsWith('fc2.com')) return { type: 'fc2', site: 'FC2' };
+  return { type: 'link', site: 'LINK' };
+}
+function mkTypedTrack(url, det){
+  const t = mkLinkTrack(url);
+  t.type = det.type;
+  t.meta = { site: det.site, embedUrl: det.embedUrl || null };
+  return t;
+}
 function mkList(themeId, name, tracks){
   return { id: uid(), themeId, name, createdAt: nowIso(), updatedAt: nowIso(), locked: false, hint: '', crypto: null, tracks: tracks || [] };
 }
@@ -330,9 +362,9 @@ function renderTracks(){
     const isCur = S.play.listId === p.id && S.play.trackId === t.id;
     row.className = 'track' + (isCur ? ' cur' : '');
     let img;
-    if (t.type === 'link') {
+    if (t.type !== 'youtube') {
       img = document.createElement('div');
-      img.className = 'linkthumb'; img.textContent = 'LINK';
+      img.className = 'linkthumb'; img.textContent = (t.meta && t.meta.site) || 'LINK';
     } else {
       img = document.createElement('img');
       img.src = 'https://i.ytimg.com/vi/' + t.videoId + '/hqdefault.jpg';
@@ -347,7 +379,7 @@ function renderTracks(){
       const b = document.createElement('button'); b.className = 'iconbtn'; b.textContent = label; b.title = title;
       b.onclick = e => { e.stopPropagation(); fn(); }; return b;
     };
-    if (t.type === 'link') ops.appendChild(mk('✎', 'タイトルを直す', () => {
+    if (t.type !== 'youtube') ops.appendChild(mk('✎', 'タイトルを直す', () => {
       const name = prompt('タイトル', t.title);
       if (name && name.trim()) { t.title = name.trim(); touchList(p); save(); renderLibrary(); }
     }));
@@ -355,7 +387,7 @@ function renderTracks(){
     ops.appendChild(mk('↓', '下へ', () => moveTrack(i, 1)));
     ops.appendChild(mk('✕', '削除', () => { p.tracks.splice(i, 1); touchList(p); save(); renderLibrary(); renderLinkWait(); }));
     row.appendChild(img); row.appendChild(meta); row.appendChild(ops);
-    row.onclick = () => { playTrack(p.id, t.id, true); if (t.type === 'link') openLink(); };
+    row.onclick = () => { playTrack(p.id, t.id, true); if (t.type !== 'youtube') openLink(); };
     box.appendChild(row);
   });
 }
@@ -445,9 +477,10 @@ async function addFromText(list, text){
   if (vid) { await addTrackTo(list, vid); return 'youtube'; }
   const s = (text || '').trim();
   if (/^https?:\/\/\S+$/.test(s)) {
-    list.tracks.push(mkLinkTrack(s));
+    const det = detectSite(s) || { type: 'link', site: 'LINK' };
+    list.tracks.push(mkTypedTrack(s, det));
     touchList(list); save(); renderLibrary();
-    return 'link';
+    return det.type;
   }
   return null;
 }
@@ -486,7 +519,8 @@ async function checkClipboard(){
       const meta = await fetchMeta(vid);
       if (clipText === text) $('clipText').textContent = '追加：' + meta.title;
     } else {
-      $('clipText').textContent = '追加（リンク）：' + text;
+      const det = detectSite(text);
+      $('clipText').textContent = '追加：' + (det && det.site !== 'LINK' ? det.site + ' のリンク' : 'リンク') + '（' + text + '）';
     }
   } catch(e) {}
 }
@@ -603,7 +637,7 @@ function playTrack(listId, trackId, autoplay){
   const t = l.tracks.find(x => x.id === trackId); if (!t) return;
   S.play.listId = l.id; S.play.trackId = t.id; save();
   showMsg('');
-  if (t.type === 'link') { parkLink(l, t); renderLibrary(); return; }
+  if (t.type !== 'youtube') { parkLink(l, t); renderLibrary(); return; }
   P.parked = false;
   loadVid(t.videoId, t.title, { autoplay: !!autoplay });
   renderLibrary(); renderLinkWait();
@@ -618,13 +652,13 @@ function parkLink(l, t){
 }
 function openLink(){
   const t = playTrackObj();
-  if (t && t.type === 'link') window.open(t.url, 'miniplayer-viewer');
+  if (t && t.type !== 'youtube') window.open(t.url, 'miniplayer-viewer');
 }
 function renderLinkWait(){
   const t = playTrackObj();
-  const show = !!P.parked && !!t && t.type === 'link';
+  const show = !!P.parked && !!t && t.type !== 'youtube';
   $('linkWait').classList.toggle('open', show);
-  if (show) $('linkWaitText').textContent = 'リンク：' + t.title;
+  if (show) $('linkWaitText').textContent = ((t.meta && t.meta.site) || 'リンク') + '：' + t.title;
 }
 $('btnLinkOpen').onclick = openLink;
 $('btnLinkNext').onclick = () => { P.parked = false; renderLinkWait(); step(1); };
@@ -658,10 +692,10 @@ function step(d){
     if (j >= l.tracks.length) { if (S.repeat === 'off' && d > 0) return; j = 0; }
     if (j < 0) j = l.tracks.length - 1;
   }
-  /* with the skip-links setting on, step over link tracks (unless the list is all links) */
-  if (S.settings.skipLinks && l.tracks.some(t => t.type !== 'link')) {
+  /* with the skip-links setting on, step over non-YouTube tracks (unless the list has no YouTube track) */
+  if (S.settings.skipLinks && l.tracks.some(t => t.type === 'youtube')) {
     let guard = 0;
-    while (l.tracks[j].type === 'link' && guard++ < l.tracks.length) {
+    while (l.tracks[j].type !== 'youtube' && guard++ < l.tracks.length) {
       j += d;
       if (j >= l.tracks.length) j = 0;
       if (j < 0) j = l.tracks.length - 1;
@@ -785,7 +819,7 @@ function init(){
     const track = t.track || t;
     const list = t.track ? listById(t.listId) : playList();
     if (list) { S.play.listId = list.id; S.play.trackId = track.id; }
-    if (track.type === 'link' && list) parkLink(list, track);
+    if (track.type !== 'youtube' && list) parkLink(list, track);
     else loadVid(track.videoId, track.title, { autoplay: false });
     save();
   }

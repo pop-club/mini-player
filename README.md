@@ -23,6 +23,10 @@ https://mini-player.daifukuloveheart.workers.dev/
 - 保存は localStorage（キー `miniplayer.v2`。旧 `miniplayer.v1` があれば自動で移行する）
 - Cloudflare Workers の静的アセットとして配信（`wrangler.jsonc`）。push で自動デプロイ
 
+## 自動判別（v2 第2.5段階）
+- URL を追加するとサイトを見て種別を自動で付ける（YouTube／Vimeo／SoundCloud／ニコニコ／Twitch／Dailymotion／bilibili／Pornhub／Xvideos など、対応表はリサーチに基づく）
+- 埋め込み URL が組み立てられるサイトは meta に保持。今は YouTube 以外は相方ウィンドウで開く動きで、再生エンジンは Vimeo → SoundCloud → ニコニコ → Twitch の順に後から足す
+
 ## リンク型（v2 第2段階）
 - YouTube 以外の URL は「リンク型」として登録できる（タイトルは後から ✎ で直せる）
 - 開き方は相方ウィンドウ方式：名前付きの表示用ウィンドウを1つ使い回すので、タブが増えない
