@@ -433,6 +433,7 @@
   }
   .track .rn{flex:1 0 auto;max-width:36px;min-height:36px;margin-left:auto}
   .track.msel .ti{flex:1;min-width:0;overflow-wrap:anywhere}
+  .atsel{flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:#141419;color:var(--ink);font-size:16px}
 </style>
 </head>
 <body>
@@ -497,7 +498,7 @@
           <button class="btn small" id="clipAdd">＋ 追加</button>
           <button class="iconbtn" id="clipClose">✕</button>
         </div>
-        <div class="addtarget"><span class="atlabel">追加先</span><button type="button" class="atbtn" data-addtarget="my">マイリスト</button><button type="button" class="atbtn" data-addtarget="cur">現在のリスト</button></div>
+        <div class="addtarget"><span class="atlabel">追加先</span><select class="atsel" data-addsel aria-label="追加先のリスト"></select></div>
         <div class="addrow">
           <input type="text" id="urlInput" placeholder="YouTubeのURLを貼る">
           <button class="btn" id="btnAdd">＋ 追加</button>
@@ -539,10 +540,10 @@
 <div class="sheet" id="addSheet">
   <div class="sheetbox">
     <div class="sheettitle" id="sheetTitle">URLを追加</div>
-    <div class="addtarget"><span class="atlabel">追加先</span><button type="button" class="atbtn" data-addtarget="my">マイリスト</button><button type="button" class="atbtn" data-addtarget="cur">現在のリスト</button></div>
+    <div class="addtarget"><span class="atlabel">追加先</span><select class="atsel" data-addsel aria-label="追加先のリスト"></select></div>
     <input type="text" id="sheetInput" placeholder="URL・共有リンクを貼る">
     <div class="sheetrow">
-      <button class="btn ghost" id="sheetPaste">貼り付け</button>
+      <button class="btn ghost" id="sheetPaste">貼り付けて追加</button>
       <button class="btn ghost" id="sheetCancel">やめる</button>
       <button class="btn" id="sheetAdd">＋ 追加</button>
     </div>
@@ -1885,18 +1886,36 @@ function jumpToAdded(p, kind){
   const land = kind === 'youtube' || p.kind === 'links' ? p : linkListFor(p.themeId);
   if (land) setView(land.id);
 }
+/* 追加先: 選んだリスト。選んでいなければ、いま表示しているリスト */
+const viewedForAdd = () => (S.view.mode === 'theme' ? themeBaseList() : viewList()) || myList();
 function addTargetList(){
-  if (S.addTarget === 'cur') return S.view.mode === 'theme' ? themeBaseList() : viewList();
-  return myList();
+  const l = S.addListId ? listById(S.addListId) : null;
+  return l && tracksAccessible(l) ? l : viewedForAdd();
 }
 function paintAddTarget(){
-  document.querySelectorAll('[data-addtarget]').forEach(b => b.classList.toggle('on', (S.addTarget || 'my') === b.dataset.addtarget));
+  const chosen = S.addListId && tracksAccessible(listById(S.addListId)) ? S.addListId : '';
+  const shown = viewedForAdd();
+  document.querySelectorAll('[data-addsel]').forEach(sel => {
+    sel.innerHTML = '';
+    sel.appendChild(new Option('表示中のリスト' + (shown ? '（' + dispName(shown) + '）' : ''), ''));
+    S.themes.forEach(th => {
+      const ls = S.lists.filter(l => l.themeId === th.id && tracksAccessible(l));
+      if (!ls.length) return;
+      const g = document.createElement('optgroup'); g.label = themeName(th);
+      ls.forEach(l => g.appendChild(new Option(dispName(l), l.id)));
+      sel.appendChild(g);
+    });
+    sel.value = chosen;
+  });
 }
 function paintAddPlaceholder(){
   const p = addTargetList();
   $('urlInput').placeholder = p ? 'URLを貼る（「' + dispName(p) + '」に追加）' : 'URLを貼る';
 }
-document.querySelectorAll('[data-addtarget]').forEach(b => b.onclick = () => { S.addTarget = b.dataset.addtarget; save(); paintAddTarget(); paintAddPlaceholder(); });
+document.querySelectorAll('[data-addsel]').forEach(sel => sel.onchange = () => {
+  S.addListId = sel.value; save(); paintAddTarget(); paintAddPlaceholder();
+  if ($('addSheet').classList.contains('open')) paintSheetTitle();
+});
 async function addFromText(list, text){
   const shared = shareInText(text);
   if (shared) { setTimeout(() => receiveShare(shared), 50); return 'share'; }
@@ -1938,9 +1957,9 @@ $('urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnAd
 
 /* narrow screens: add via a bottom sheet instead of the small inline field */
 function sheetTarget(){ return addTargetList(); }
+function paintSheetTitle(){ $('sheetTitle').textContent = '追加・共有'; }
 function openAddSheet(){
-  const p = sheetTarget();
-  $('sheetTitle').textContent = '追加・共有' + (p ? '（URLは「' + dispName(p) + '」へ）' : '');
+  paintAddTarget(); paintSheetTitle();
   $('sheetErr').style.display = 'none';
   $('addSheet').classList.add('open');
   // 指で操作する端末ではキーボードを自動で出さない（下のボタンが隠れるため）
@@ -1949,8 +1968,11 @@ function openAddSheet(){
 $('sheetCancel').onclick = () => $('addSheet').classList.remove('open');
 $('addSheet').addEventListener('click', e => { if (e.target === $('addSheet')) $('addSheet').classList.remove('open'); });
 $('sheetPaste').onclick = async () => {
-  try { const t = await navigator.clipboard.readText(); if (t) $('sheetInput').value = t.trim(); } catch(e) {}
-  $('sheetInput').focus();
+  let t = '';
+  try { t = (await navigator.clipboard.readText() || '').trim(); } catch(e) {}
+  if (!t) { $('sheetInput').focus(); return; }   // 読めないときは、欄を長押しして貼ってもらう
+  $('sheetInput').value = t;
+  $('sheetAdd').click();
 };
 $('sheetAdd').onclick = async () => {
   const p = sheetTarget();
@@ -2306,6 +2328,7 @@ function showMsg(html){
   m.innerHTML = html; m.style.display = 'block';
 }
 function cmd(func, args){
+  if (typeof RESUME !== 'undefined') { if (func === 'pauseVideo') RESUME.appPaused = true; else if (func === 'playVideo') RESUME.appPaused = false; }
   try { frame.contentWindow.postMessage(JSON.stringify({ event:'command', func, args: args || [] }), '*'); } catch(e) {}
 }
 function startListening(){
@@ -2516,8 +2539,22 @@ async function syncWake(){
   WAKE_ASKING = false;
 }
 document.addEventListener('visibilitychange', () => syncWake());
+/* 別のアプリやホームに移って止まったら、戻ったときに続きから再生する（自分で止めたときは再開しない） */
+var RESUME = { playing: false, stoppedAt: 0, appPaused: false, want: false };
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    // 端末が先に動画を止めてから「隠れた」が届くことがあるので、直前まで再生していれば対象にする
+    RESUME.want = !RESUME.appPaused && (RESUME.playing || Date.now() - RESUME.stoppedAt < 1500);
+  } else if (RESUME.want) {
+    RESUME.want = false;
+    setTimeout(() => { if (!document.hidden && !P.parked && NP.vid && P.state !== 1) cmd('playVideo'); }, 400);
+  }
+});
 function updatePlayIcon(){
   const playing = P.state === 1 || P.state === 3;
+  if (playing && !RESUME.playing) RESUME.appPaused = false;
+  if (!playing && RESUME.playing) RESUME.stoppedAt = Date.now();
+  RESUME.playing = playing;
   syncWake();
   document.body.classList.toggle('paused', !playing);
   $('icoPlay').style.display = playing ? 'none' : '';
