@@ -156,9 +156,9 @@
   .plhead{display:flex;align-items:center;gap:8px;margin:2px 0 6px}
   .plhead .name{font-size:15.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .plhead .sp{margin-left:auto;display:flex;gap:2px;flex:none}
-  .clipbar{display:none;align-items:center;gap:8px;background:#22301f;border:1px solid #35522c;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:12.5px}
+  .clipbar{display:none;align-items:center;gap:8px;background:#2a4423;border:1px solid #4a7a3c;border-radius:8px;padding:9px 12px;margin:8px 0;font-size:13px;color:#eef7ea;box-shadow:0 4px 14px rgba(0,0,0,.35)}
   .clipbar.open{display:flex}
-  .clipbar .ct{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .clipbar .ct{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
   .addrow{display:flex;gap:8px;margin:8px 0 6px}
   .addrow input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:13.5px;background:#141419;color:var(--ink);min-width:0}
   .err{display:none;color:var(--danger);font-size:12.5px;margin:2px 0 8px}
@@ -239,11 +239,6 @@
       <button class="btn small" id="btnLinkOpen">開く</button>
       <button class="btn ghost small" id="btnLinkNext">次へ</button>
     </div>
-    <div class="clipbar" id="clipBar">
-      <span class="ct" id="clipText"></span>
-      <button class="btn small" id="clipAdd">＋ 追加</button>
-      <button class="iconbtn" id="clipClose">✕</button>
-    </div>
   </div>
   <section class="library">
     <div class="libhead">
@@ -269,6 +264,11 @@
             <button class="iconbtn" id="plRename">名前変更</button>
             <button class="iconbtn danger" id="plDelete">削除</button>
           </div>
+        </div>
+        <div class="clipbar" id="clipBar">
+          <span class="ct" id="clipText"></span>
+          <button class="btn small" id="clipAdd">＋ 追加</button>
+          <button class="iconbtn" id="clipClose">✕</button>
         </div>
         <div class="addrow">
           <input type="text" id="urlInput" placeholder="YouTubeのURLを貼る">
@@ -780,10 +780,17 @@ function openOrg(){
   const other = order.find(l => l.id !== S.view.listId);
   if (other) right = { mode: 'list', themeId: other.themeId, listId: other.id };
   ORG = { left, right };
+  const cb = $('clipBar'); const oa = document.querySelector('.orgadd');
+  if (cb && oa) oa.parentNode.insertBefore(cb, oa);
   document.body.classList.add('org');
   renderOrg();
 }
-function closeOrg(){ ORG = null; document.body.classList.remove('org'); }
+function closeOrg(){
+  ORG = null;
+  const cb = $('clipBar'); const la = document.querySelector('.library .addrow');
+  if (cb && la) la.parentNode.insertBefore(cb, la);
+  document.body.classList.remove('org');
+}
 $('btnOrg').onclick = () => openOrg();
 $('btnOrgClose').onclick = () => closeOrg();
 function hideDropPanel(){ $('dropPanel').classList.remove('open'); }
