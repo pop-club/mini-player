@@ -77,6 +77,13 @@
   .orgpane.dragover{outline:2px solid var(--green);outline-offset:-2px}
   .orgtracks{max-height:56vh;overflow:auto;margin-top:6px}
   @media (max-width:920px){ #btnOrg{display:none} }
+  @media (max-width:920px){ .orggrid{grid-template-columns:minmax(0,1fr)} }
+  /* organizer mode: tiny preview up top, the two panes get the room */
+  @media (min-width:921px){
+    body.org .wrap{grid-template-columns:minmax(0,1fr) 220px;grid-template-areas:'deck stage' 'org org'}
+    body.org .organizer{grid-area:org}
+    body.org .orgtracks{max-height:62vh}
+  }
   .droppanel{position:fixed;top:70px;right:12px;width:300px;max-width:88vw;max-height:76vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 40px rgba(0,0,0,.55);padding:10px;z-index:70;display:none}
   .droppanel.open{display:block}
   .droppanel .dphead{display:flex;gap:6px;margin-bottom:6px}
