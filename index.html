@@ -180,7 +180,6 @@
   .atbtn{flex:1;padding:6px 8px;border:1px solid var(--line);border-radius:999px;background:#141419;color:var(--dim);font-size:12.5px;cursor:pointer}
   .atbtn.on{background:var(--accent);border-color:var(--accent);color:#08130a;font-weight:700}
   .sheetbox .addtarget{margin:0 0 10px}
-  #btnAddOpen{display:none;width:100%}
   .sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:300}
   .sheet.open{display:flex}
   .sheetbox{background:#1b1b21;border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;padding:14px;width:100%;max-width:560px}
@@ -260,8 +259,6 @@
     .grouphead{margin:10px 0 4px}
     .seekrow{margin-top:5px}
     .ddbtn{padding:8px 10px}
-    .addrow #urlInput, .addrow #btnAdd{display:none}
-    #btnAddOpen{display:block}
   }
   @media (max-width:720px){ .plhead .name{display:none} }
   body.bar .plhead .name{display:none}
@@ -370,7 +367,6 @@
         <div class="addrow">
           <input type="text" id="urlInput" placeholder="YouTubeのURLを貼る">
           <button class="btn" id="btnAdd">＋ 追加</button>
-          <button class="btn" id="btnAddOpen">＋ URLを追加</button>
         </div>
         <div class="err" id="addErr"></div>
         <div class="tracks" id="tracks"></div>
@@ -1427,13 +1423,13 @@ $('urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnAd
 
 /* narrow screens: add via a bottom sheet instead of the small inline field */
 function sheetTarget(){ return addTargetList(); }
-$('btnAddOpen').onclick = () => {
+function openAddSheet(){
   const p = sheetTarget();
   $('sheetTitle').textContent = 'URLを追加' + (p ? '（「' + dispName(p) + '」へ）' : '');
   $('sheetErr').style.display = 'none';
   $('addSheet').classList.add('open');
   setTimeout(() => $('sheetInput').focus(), 60);
-};
+}
 $('sheetCancel').onclick = () => $('addSheet').classList.remove('open');
 $('addSheet').addEventListener('click', e => { if (e.target === $('addSheet')) $('addSheet').classList.remove('open'); });
 $('sheetPaste').onclick = async () => {
@@ -1452,7 +1448,7 @@ $('sheetAdd').onclick = async () => {
   jumpToAdded(p, kind);
 };
 $('sheetInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('sheetAdd').click(); });
-$('tabAdd').onclick = () => $('btnAddOpen').click();
+$('tabAdd').onclick = () => openAddSheet();
 function paintStage(){
   const sh = !!(S.settings && S.settings.shrink);
   document.body.classList.toggle('shrink', sh);
