@@ -188,6 +188,14 @@
   .sheetbox input{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;font-size:16px;background:#141419;color:var(--ink)}
   .sheetrow{display:flex;gap:8px;margin-top:10px;align-items:center}
   .sheetrow #sheetAdd{margin-left:auto}
+  .tabbar{display:none}
+  @media (max-width:720px){
+    .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:250;background:#141419;border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:8px}
+    .tabbtn{flex:1;min-height:48px;border:1px solid var(--line);border-radius:10px;background:#1d1d24;color:var(--ink);font-size:14.5px;font-weight:700;cursor:pointer}
+    .tabbtn:active{background:#26262f}
+    .addrow{display:none}
+    .wrap{padding-bottom:76px}
+  }
   .addrow input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:13.5px;background:#141419;color:var(--ink);min-width:0}
   .err{display:none;color:var(--danger);font-size:12.5px;margin:2px 0 8px}
   .tracks{display:flex;flex-direction:column;gap:6px;margin-top:10px}
@@ -274,7 +282,7 @@
   @media (max-width:1199px){
     html,body{height:100%}
     body{overflow:hidden}
-    .wrap{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+    .wrap{height:100dvh;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box}
     .toprow{flex:none}
     .library{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
     .libbody{flex:1;min-height:0}
@@ -385,6 +393,24 @@
   </div>
 </div>
 <div class="droppanel" id="dropPanel"></div>
+<div class="sheet" id="addSheet">
+  <div class="sheetbox">
+    <div class="sheettitle" id="sheetTitle">URLを追加</div>
+    <div class="addtarget"><span class="atlabel">追加先</span><button type="button" class="atbtn" data-addtarget="my">マイリスト</button><button type="button" class="atbtn" data-addtarget="cur">現在のリスト</button></div>
+    <input type="text" id="sheetInput" placeholder="YouTubeのURLを貼る">
+    <div class="sheetrow">
+      <button class="btn ghost" id="sheetPaste">貼り付け</button>
+      <button class="btn ghost" id="sheetCancel">やめる</button>
+      <button class="btn" id="sheetAdd">＋ 追加</button>
+    </div>
+    <div class="err" id="sheetErr"></div>
+  </div>
+</div>
+<nav class="tabbar" id="tabbar">
+  <button type="button" class="tabbtn" id="tabAdd">＋ URLを追加</button>
+  <button type="button" class="tabbtn" id="tabSearch">検索</button>
+</nav>
+
 <div class="picker" id="menuPicker">
   <div class="pickerbox">
     <div class="pickertitle" id="menuTitle"></div>
@@ -1412,6 +1438,8 @@ $('sheetAdd').onclick = async () => {
   jumpToAdded(p, kind);
 };
 $('sheetInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('sheetAdd').click(); });
+$('tabAdd').onclick = () => $('btnAddOpen').click();
+$('tabSearch').onclick = () => { const s = $('libSearch'); s.focus(); s.scrollIntoView({ block: 'nearest' }); };
 
 /* clipboard shortcut: if the clipboard holds a YouTube URL, offer one-tap add */
 let clipText = null, clipOfferedFor = null;
@@ -1850,18 +1878,5 @@ paintSleep();
 init();
 
 </script>
-<div class="sheet" id="addSheet">
-  <div class="sheetbox">
-    <div class="sheettitle" id="sheetTitle">URLを追加</div>
-    <div class="addtarget"><span class="atlabel">追加先</span><button type="button" class="atbtn" data-addtarget="my">マイリスト</button><button type="button" class="atbtn" data-addtarget="cur">現在のリスト</button></div>
-    <input type="text" id="sheetInput" placeholder="YouTubeのURLを貼る">
-    <div class="sheetrow">
-      <button class="btn ghost" id="sheetPaste">貼り付け</button>
-      <button class="btn ghost" id="sheetCancel">やめる</button>
-      <button class="btn" id="sheetAdd">＋ 追加</button>
-    </div>
-    <div class="err" id="sheetErr"></div>
-  </div>
-</div>
 </body>
 </html>
