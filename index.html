@@ -424,6 +424,13 @@
   body.compact:not(.deckopen) #deck > .lcd, body.compact:not(.deckopen) #deck > .seekrow, body.compact:not(.deckopen) #deck > .transport{display:none}
   /* 映像なし（デッキのみ）は、縮めずに2段のまま上に固定 */
   @media (max-width:720px) and (min-height:501px){ body.bar #deck{position:sticky;top:0;z-index:31} }
+  /* 映像「大」の戻るボタンは動画の下。縦向きは動画を中央の16:9にして、そのすぐ下に置く */
+  body.maxstage .stage{top:env(safe-area-inset-top);bottom:calc(64px + env(safe-area-inset-bottom))}
+  body.maxstage #btnExitMax{top:auto;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);white-space:nowrap}
+  @media (orientation:portrait){
+    body.maxstage .stage{top:50%;bottom:auto;left:0;right:0;height:56.25vw;transform:translateY(-50%)}
+    body.maxstage #btnExitMax{top:calc(50% + 28.125vw + 20px);bottom:auto}
+  }
 </style>
 </head>
 <body>
