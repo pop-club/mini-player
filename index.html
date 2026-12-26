@@ -45,6 +45,14 @@
   .vol input[type=range]{width:84px;accent-color:var(--lcd)}
   .msg{display:none;margin-top:8px;font-size:12.5px;color:var(--warn);line-height:1.6}
   .msg a{color:#ffd9a0}
+  .undo{position:fixed;left:50%;bottom:18px;transform:translate(-50%,90px);background:#1d1d22;border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;gap:10px;align-items:center;font-size:13px;z-index:60;transition:transform .25s;box-shadow:0 8px 30px rgba(0,0,0,.5);max-width:92vw}
+  .undo.open{transform:translate(-50%,0)}
+  .undo span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .picker{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:70}
+  .picker.open{display:flex}
+  .pickerbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:260px;max-width:92vw;max-height:80vh;overflow:auto}
+  .pickertitle{font-weight:700;margin-bottom:10px}
+  .pickitem{display:block;width:100%;text-align:left;background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:9px 10px;margin-bottom:6px;cursor:pointer;font-size:13.5px}
   .linkwait{display:none;align-items:center;gap:8px;margin-top:8px;background:#2b2413;border:1px solid #57451a;border-radius:8px;padding:8px 10px;font-size:12.5px}
   .linkwait.open{display:flex}
   .linkwait .lt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -177,6 +185,18 @@
       </div>
     </div>
   </section>
+</div>
+<div class="undo" id="undoToast">
+  <span id="undoText"></span>
+  <button class="btn small" id="undoBtn">元に戻す</button>
+  <button class="iconbtn" id="undoClose">✕</button>
+</div>
+<div class="picker" id="movePicker">
+  <div class="pickerbox">
+    <div class="pickertitle">移動先のリスト</div>
+    <div id="moveList"></div>
+    <button class="btn ghost small" id="moveCancel">やめる</button>
+  </div>
 </div>
 <script>
 
@@ -347,6 +367,47 @@ async function promptUnlock(l){
   return true;
 }
 
+/* ================= delete undo (one slot, toast) ================= */
+let undoSlot = null, undoTimer = null;
+function showUndo(label, restore){
+  undoSlot = { restore };
+  $('undoText').textContent = label;
+  $('undoToast').classList.add('open');
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(hideUndo, 8000);
+}
+function hideUndo(){ $('undoToast').classList.remove('open'); undoSlot = null; clearTimeout(undoTimer); }
+$('undoBtn').onclick = () => { const u = undoSlot; hideUndo(); if (u) { u.restore(); save(); renderLibrary(); } };
+$('undoClose').onclick = hideUndo;
+
+/* ================= move a track to another list ================= */
+function openMovePicker(srcList, track){
+  const compatible = l => tracksAccessible(l) && l.id !== srcList.id &&
+    (track.type === 'youtube' ? l.kind !== 'links' : l.kind === 'links');
+  const cands = S.lists.filter(compatible);
+  if (!cands.length) { alert('移動できるリストがありません。'); return; }
+  const box = $('moveList'); box.innerHTML = '';
+  cands.forEach(l => {
+    const th = themeById(l.themeId);
+    const b = document.createElement('button'); b.className = 'pickitem';
+    b.textContent = (th ? th.name + '／' : '') + dispName(l);
+    b.onclick = () => { closeMovePicker(); doMoveTrack(srcList, track, l); };
+    box.appendChild(b);
+  });
+  $('movePicker').classList.add('open');
+}
+function doMoveTrack(src, track, dst){
+  const sArr = tracksOf(src);
+  const i = sArr.findIndex(t => t.id === track.id); if (i < 0) return;
+  sArr.splice(i, 1);
+  tracksOf(dst).push(track);
+  if (S.play.trackId === track.id) S.play.listId = dst.id; /* playback follows the track */
+  touchList(src); touchList(dst); save(); renderLibrary();
+}
+function closeMovePicker(){ $('movePicker').classList.remove('open'); }
+$('moveCancel').onclick = closeMovePicker;
+$('movePicker').addEventListener('click', e => { if (e.target === $('movePicker')) closeMovePicker(); });
+
 /* ================= library UI ================= */
 function setView(listId){
   const l = listById(listId); if (!l) return;
@@ -448,7 +509,17 @@ function renderTracks(){
     }));
     ops.appendChild(mk('↑', '上へ', () => moveTrack(i, -1)));
     ops.appendChild(mk('↓', '下へ', () => moveTrack(i, 1)));
-    ops.appendChild(mk('✕', '削除', () => { pTracks.splice(i, 1); touchList(p); save(); renderLibrary(); renderLinkWait(); }));
+    ops.appendChild(mk('⇄', '別のリストへ移動', () => openMovePicker(p, t)));
+    ops.appendChild(mk('✕', '削除', () => {
+      const removed = pTracks[i];
+      pTracks.splice(i, 1); touchList(p); save(); renderLibrary(); renderLinkWait();
+      showUndo('「' + removed.title + '」を削除しました', () => {
+        const l = listById(p.id); if (!l || !tracksAccessible(l)) return;
+        const arr = tracksOf(l);
+        arr.splice(Math.min(i, arr.length), 0, removed);
+        touchList(l);
+      });
+    }));
     row.appendChild(img); row.appendChild(meta); row.appendChild(ops);
     row.onclick = () => { playTrack(p.id, t.id, true); if (t.type !== 'youtube') openLink(); };
     box.appendChild(row);
@@ -490,10 +561,16 @@ function deleteTheme(id){
   const th = themeById(id); if (!th) return;
   if (!confirm('テーマ「' + th.name + '」を削除しますか？中のリストは「未分類」へ移ります。')) return;
   const misc = S.themes.find(t => t.system) || S.themes.find(t => t.name === '未分類') || S.themes[0];
+  const idx = S.themes.findIndex(t => t.id === id);
+  const movedIds = S.lists.filter(l => l.themeId === id).map(l => l.id);
   S.lists.forEach(l => { if (l.themeId === id) { l.themeId = misc.id; touchList(l); } });
   S.themes = S.themes.filter(t => t.id !== id);
   if (S.view.themeId === id) S.view.themeId = misc.id;
   save(); renderLibrary(); updatePbInfo();
+  showUndo('テーマ「' + th.name + '」を削除しました', () => {
+    S.themes.splice(Math.min(idx, S.themes.length), 0, th);
+    movedIds.forEach(lid => { const l = listById(lid); if (l) { l.themeId = id; touchList(l); } });
+  });
 }
 function paintLockBtn(p){
   const b = $('plLock'); if (!b) return;
@@ -537,12 +614,20 @@ $('plDelete').onclick = () => {
   const p = viewList(); if (!p) return;
   if (!confirm('リスト「' + dispName(p) + '」を削除しますか？')) return;
   const wasPlaying = S.play.listId === p.id;
+  const idx = S.lists.findIndex(x => x.id === p.id);
+  const uEntry = UL.get(p.id) || null;
+  const label = dispName(p);
   UL.delete(p.id);
   S.lists = S.lists.filter(x => x.id !== p.id);
   const next = S.lists[0] || null;
   S.view.listId = next ? next.id : null; S.view.themeId = next ? next.themeId : (S.themes[0] ? S.themes[0].id : null);
   if (wasPlaying) stopPlayback();
   save(); renderLibrary();
+  showUndo('リスト「' + label + '」を削除しました', () => {
+    S.lists.splice(Math.min(idx, S.lists.length), 0, p);
+    if (uEntry) UL.set(p.id, uEntry);
+    setView(p.id);
+  });
 };
 
 /* ================= add tracks ================= */
