@@ -2133,8 +2133,6 @@ const frame = document.createElement('iframe');
 frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
 frame.referrerPolicy = 'strict-origin-when-cross-origin';
 frame.allowFullscreen = true;
-// 動画の題名やロゴを押しても外へ飛ばない（飛びたいときは「リンク先を開く」ボタン）
-frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
 stage.appendChild(frame);
 
 let P = { ready:false, state:-1, time:0, dur:0, loadTimer:null, errorTimer:null, parked:false };
