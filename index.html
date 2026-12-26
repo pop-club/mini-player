@@ -250,7 +250,6 @@
         <div class="plhead">
           <div class="name" id="plTitle">—</div>
           <div class="sp">
-            <button class="iconbtn" id="plPlayTheme" style="display:none">▶ 通して再生</button>
             <button class="iconbtn" id="plLock">ロック</button>
             <button class="iconbtn" id="plRename">名前変更</button>
             <button class="iconbtn danger" id="plDelete">削除</button>
@@ -805,6 +804,10 @@ function setView(listId){
 function setThemeView(themeId){
   const th = themeById(themeId); if (!th) return;
   S.view.mode = 'theme'; S.view.themeId = th.id; save(); renderLibrary();
+  const already = S.play.scope && S.play.scope.type === 'theme' && S.play.scope.themeId === themeId && playTrackObj();
+  if (already) return;
+  const hasPlayable = S.lists.some(l => l.themeId === themeId && l.kind !== 'links' && tracksAccessible(l) && tracksOf(l).some(t => t.type === 'youtube'));
+  if (hasPlayable) playTheme(themeId);
 }
 function renderSide(){
   const side = $('libside'); side.innerHTML = '';
@@ -821,7 +824,6 @@ function renderSide(){
       const b = document.createElement('button'); b.className = 'iconbtn sm'; b.textContent = label; b.title = title;
       b.onclick = e => { e.stopPropagation(); fn(); }; return b;
     };
-    head.appendChild(mk('▶', 'このテーマを通して再生', () => playTheme(th.id)));
     head.appendChild(mk('＋', 'このテーマに再生リストを追加', () => addList(th.id)));
     head.appendChild(mk('⋯', 'テーマの操作', () => openThemeMenu(th.id)));
     box.appendChild(head);
@@ -966,7 +968,6 @@ function paintPlhead(mode, p){
   $('plLock').style.display = themeMode ? 'none' : '';
   $('plRename').style.display = themeMode ? 'none' : '';
   $('plDelete').style.display = themeMode ? 'none' : '';
-  $('plPlayTheme').style.display = themeMode ? '' : 'none';
   if (!themeMode) paintLockBtn(p);
 }
 function renderTracks(){
@@ -1076,7 +1077,6 @@ function paintLockBtn(p){
   b.style.display = '';
   b.textContent = !p.locked ? 'ロック' : (UL.has(p.id) ? 'ロックする' : 'ロックを外す');
 }
-$('plPlayTheme').onclick = () => { if (S.view.themeId) playTheme(S.view.themeId); };
 $('plLock').onclick = async () => {
   const p = viewList(); if (!p) return;
   if (!p.locked) {
