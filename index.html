@@ -19,6 +19,15 @@
     .deck{grid-area:deck}
     .library{grid-area:lib}
   }
+  /* very wide (maximized): YouTube form — video left, playlist right, deck under the video */
+  @media (min-width:1200px){
+    .wrap{max-width:1680px;grid-template-columns:minmax(0,1fr) 440px;grid-template-areas:'stage lib' 'deck lib'}
+    .library{position:sticky;top:14px;max-height:calc(100vh - 28px);overflow:auto}
+    .library .libbody{grid-template-columns:minmax(0,1fr)}
+    .library .libside{display:none}
+    .library .libselect{display:block}
+    .library .sprow{display:flex}
+  }
   @media (max-width:640px){.wrap{padding:8px;gap:10px}}
   .stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;border:1px solid #000;box-shadow:0 4px 18px rgba(0,0,0,.45)}
   .stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
