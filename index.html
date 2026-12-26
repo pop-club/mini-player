@@ -202,6 +202,10 @@
     .libhead h2{display:none}
     .libhead{margin-bottom:4px}
     body.shrink .stage{aspect-ratio:auto;height:104px}
+    body.maxstage .library{display:none}
+    body.maxstage .toprow{flex:1;min-height:0}
+    body.maxstage .stagewrap{flex:1;min-height:0}
+    body.maxstage .stage{aspect-ratio:auto;height:100%}
     .wrap{padding-bottom:76px}
   }
   .addrow input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:13.5px;background:#141419;color:var(--ink);min-width:0}
@@ -1449,12 +1453,21 @@ $('sheetAdd').onclick = async () => {
 };
 $('sheetInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('sheetAdd').click(); });
 $('tabAdd').onclick = () => openAddSheet();
-function paintStage(){
-  const sh = !!(S.settings && S.settings.shrink);
-  document.body.classList.toggle('shrink', sh);
-  $('tabStage').textContent = sh ? '映像を大きく' : '映像を小さく';
+function stageSize(){
+  if (S.settings.stageSize) return S.settings.stageSize;
+  return S.settings.shrink ? 'small' : 'normal';
 }
-$('tabStage').onclick = () => { S.settings.shrink = !S.settings.shrink; save(); paintStage(); };
+function paintStage(){
+  const sz = stageSize();
+  document.body.classList.toggle('shrink', sz === 'small');
+  document.body.classList.toggle('maxstage', sz === 'max');
+  $('tabStage').textContent = '映像：' + { normal: '通常', small: '小', max: '大' }[sz];
+}
+$('tabStage').onclick = () => {
+  const order = ['normal', 'small', 'max'];
+  S.settings.stageSize = order[(order.indexOf(stageSize()) + 1) % order.length];
+  save(); paintStage();
+};
 $('tabSearch').onclick = () => {
   const row = $('searchRow');
   const willOpen = !row.classList.contains('open');
