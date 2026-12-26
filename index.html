@@ -198,7 +198,6 @@
       <button class="dbtn" id="btnNext" title="次へ"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
       <button class="dbtn" id="btnRepeat" title="リピート"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
       <button class="dbtn" id="btnShuffle" title="シャッフル"><svg viewBox="0 0 24 24"><path d="M10.6 9.5 12 8.1 8.9 5H4v2h4.1l2.5 2.5zm3.8 5L12 12.1l-1.4 1.4 2.4 2.4-1.6 1.6H4v2h8.1l3.2-3.2 2.6 2.6H22v-2h-2.6l-5-5zM22 5h-4.1l-1.9 1.9 1.4 1.4L19 6.7V9h3V5z" transform="scale(0.92)"/></svg></button>
-      <button class="tbtn" id="btnSkipLink" title="自動送りでリンク型を飛ばす">リンク</button>
       <button class="tbtn" id="btnPin" title="スクロールしても動画を上に残す">固定</button>
       <div class="vol"><span>音量</span><input type="range" id="vol" min="0" max="100" value="80"></div>
       <button class="tbtn" id="btnBar" title="デッキだけの形にする">デッキ</button>
@@ -1129,15 +1128,6 @@ function step(d){
     if (j >= q.length) { if (S.repeat === 'off' && d > 0) return; j = 0; }
     if (j < 0) j = q.length - 1;
   }
-  /* with the skip-links setting on, step over non-YouTube tracks (list scope only has them) */
-  if (S.settings.skipLinks && q.some(x => x.track.type === 'youtube')) {
-    let guard = 0;
-    while (q[j].track.type !== 'youtube' && guard++ < q.length) {
-      j += d;
-      if (j >= q.length) j = 0;
-      if (j < 0) j = q.length - 1;
-    }
-  }
   setCurrent(q[j].listId, q[j].track.id, true);
 }
 function onEnded(){
@@ -1228,11 +1218,7 @@ function paintShuffle(){ $('btnShuffle').classList.toggle('on', !!S.shuffle); $(
 $('btnShuffle').onclick = () => { S.shuffle = !S.shuffle; save(); paintShuffle(); };
 
 /* skip links on auto-advance */
-function paintSkipLink(){
-  $('btnSkipLink').classList.toggle('on', !!S.settings.skipLinks);
-  $('btnSkipLink').title = '自動送りでリンク型を飛ばす：' + (S.settings.skipLinks ? 'オン' : 'オフ');
-}
-$('btnSkipLink').onclick = () => { S.settings.skipLinks = !S.settings.skipLinks; save(); paintSkipLink(); };
+
 
 /* pin (scroll lock for the video) */
 function paintPin(){
@@ -1253,7 +1239,7 @@ function init(){
   /* validate view/play references after load or import */
   if (!viewList()) { const f = S.lists[0]; S.view.listId = f ? f.id : null; S.view.themeId = f ? f.themeId : (S.themes[0] ? S.themes[0].id : null); }
   if (S.play.listId && !playList()) { S.play.listId = null; S.play.trackId = null; }
-  paintRepeat(); paintShuffle(); paintPin(); paintSkipLink();
+  paintRepeat(); paintShuffle(); paintPin();
   renderLibrary();
   const t = playTrackObj() || (() => { const l = playList() || viewList(); return l && tracksOf(l)[0] ? { listId: l.id, track: tracksOf(l)[0] } : null; })();
   if (t) {
