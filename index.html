@@ -103,7 +103,14 @@
   .iconbtn.danger:hover{color:var(--danger)}
   .iconbtn.sm{padding:2px 5px;font-size:11.5px}
   .libselect{display:none;margin-bottom:10px}
-  .libselect select{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font-size:14px;background:#141419;color:var(--ink)}
+  .listdd{position:relative}
+  .ddbtn{width:100%;display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px;background:#141419;color:var(--ink);cursor:pointer}
+  .ddmenu{display:none;position:absolute;top:calc(100% + 4px);left:0;right:0;background:#141419;border:1px solid var(--line);border-radius:8px;max-height:52vh;overflow:auto;z-index:40;box-shadow:0 10px 28px rgba(0,0,0,.5);padding:4px}
+  .ddmenu.open{display:block}
+  .ddtheme{display:block;width:100%;text-align:left;background:none;border:0;color:var(--ink);font-size:13.5px;font-weight:700;padding:9px 10px;cursor:pointer;border-radius:6px}
+  .ddlist{display:block;width:100%;text-align:left;background:none;border:0;color:var(--ink);font-size:13.5px;padding:8px 10px 8px 24px;cursor:pointer;border-radius:6px}
+  .ddtheme:hover,.ddlist:hover{background:var(--panel2)}
+  .ddrow.cur{color:var(--green)}
   .sprow{display:none;gap:8px;margin-top:8px}
   .sprow .btn{flex:1}
   .plhead{display:flex;align-items:center;gap:8px;margin:2px 0 6px}
@@ -181,7 +188,10 @@
     <div class="libbody">
       <aside class="libside" id="libside"></aside>
       <div class="libmain">
-        <div class="libselect"><select id="listSelect"></select>
+        <div class="libselect"><div class="listdd">
+          <button type="button" class="ddbtn" id="ddBtn"><span id="ddLabel">—</span><span class="ddcaret">▾</span></button>
+          <div class="ddmenu" id="ddMenu"></div>
+        </div>
           <div class="sprow">
             <button class="btn ghost small" id="spAddList">＋ リスト</button>
             <button class="btn ghost small" id="spAddTheme">＋ テーマ</button>
@@ -547,25 +557,29 @@ function renderSide(){
   side.appendChild(bk);
 }
 function renderSelect(){
-  const sel = $('listSelect'); sel.innerHTML = '';
+  const menu = $('ddMenu'); menu.innerHTML = '';
   S.themes.forEach(th => {
-    const lists = S.lists.filter(l => l.themeId === th.id);
-    const g = document.createElement('optgroup'); g.label = th.name;
-    const all = document.createElement('option');
-    all.value = 'theme:' + th.id; all.textContent = th.name;
-    g.appendChild(all);
-    lists.forEach(l => {
-      const o = document.createElement('option'); o.value = l.id; o.textContent = dispName(l) + '（' + (tracksAccessible(l) ? tracksOf(l).length : '🔒') + '）';
-      g.appendChild(o);
+    const t = document.createElement('button');
+    t.type = 'button';
+    t.className = 'ddtheme' + (S.view.mode === 'theme' && S.view.themeId === th.id ? ' ddrow cur' : '');
+    t.textContent = th.name;
+    t.onclick = () => { closeDd(); setThemeView(th.id); };
+    menu.appendChild(t);
+    S.lists.filter(l => l.themeId === th.id).forEach(l => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ddlist' + (S.view.mode !== 'theme' && S.view.listId === l.id ? ' ddrow cur' : '');
+      b.textContent = dispName(l) + '（' + (tracksAccessible(l) ? tracksOf(l).length : '🔒') + '）';
+      b.onclick = async () => { closeDd(); setView(l.id); if (l.locked && !UL.has(l.id)) await promptUnlock(l); };
+      menu.appendChild(b);
     });
-    sel.appendChild(g);
   });
-  sel.value = S.view.mode === 'theme' ? 'theme:' + S.view.themeId : (S.view.listId || '');
-  sel.onchange = () => {
-    if (sel.value.indexOf('theme:') === 0) setThemeView(sel.value.slice(6));
-    else setView(sel.value);
-  };
+  const p = viewList(); const th = themeById(S.view.themeId);
+  $('ddLabel').textContent = S.view.mode === 'theme' ? (th ? th.name : '—') : (p ? dispName(p) : '—');
 }
+function closeDd(){ $('ddMenu').classList.remove('open'); }
+$('ddBtn').onclick = e => { e.stopPropagation(); $('ddMenu').classList.toggle('open'); };
+document.addEventListener('click', e => { if (!e.target.closest('.listdd')) closeDd(); });
 function buildTrackRow(l, t, i){
   const arr = tracksOf(l);
   const row = document.createElement('div');
