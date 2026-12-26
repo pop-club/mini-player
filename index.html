@@ -553,7 +553,7 @@ function renderSelect(){
     const lists = S.lists.filter(l => l.themeId === th.id);
     const g = document.createElement('optgroup'); g.label = th.name;
     const all = document.createElement('option');
-    all.value = 'theme:' + th.id; all.textContent = th.name + '（全部）';
+    all.value = 'theme:' + th.id; all.textContent = th.name;
     g.appendChild(all);
     lists.forEach(l => {
       const o = document.createElement('option'); o.value = l.id; o.textContent = dispName(l) + '（' + (tracksAccessible(l) ? tracksOf(l).length : '🔒') + '）';
@@ -646,7 +646,7 @@ function renderTracks(){
 }
 function renderThemeTracks(box){
   const th = themeById(S.view.themeId);
-  $('plTitle').textContent = th ? th.name + '（全部）' : '—';
+  $('plTitle').textContent = th ? th.name : '—';
   paintPlhead('theme', null);
   if (!th) { box.innerHTML = '<div class="empty">テーマがありません。</div>'; return; }
   const lists = S.lists.filter(l => l.themeId === th.id);
