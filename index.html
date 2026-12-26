@@ -1118,7 +1118,8 @@ $('plRename').onclick = () => {
 };
 $('plDelete').onclick = () => {
   const p = viewList(); if (!p) return;
-  if (!confirm('再生リスト「' + dispName(p) + '」を削除しますか？')) return;
+  const nTracks = tracksAccessible(p) ? tracksOf(p).length : 0;
+  if (!confirm('再生リスト「' + dispName(p) + '」を削除しますか？' + (nTracks ? '中の曲（' + nTracks + '曲）も消えます。' : ''))) return;
   const wasPlaying = S.play.listId === p.id;
   const idx = S.lists.findIndex(x => x.id === p.id);
   const uEntry = UL.get(p.id) || null;
