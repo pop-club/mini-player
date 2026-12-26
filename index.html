@@ -431,6 +431,8 @@
     body.maxstage .stage{top:50%;bottom:auto;left:0;right:0;height:56.25vw;transform:translateY(-50%)}
     body.maxstage #btnExitMax{top:calc(50% + 28.125vw + 20px);bottom:auto}
   }
+  .track .rn{flex:1 0 auto;max-width:36px;min-height:36px;margin-left:auto}
+  .track.msel .ti{flex:1;min-width:0;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -943,9 +945,15 @@ $('undoBtn').onclick = () => { const u = undoSlot; hideUndo(); if (u) { u.restor
 $('undoClose').onclick = hideUndo;
 
 /* ================= move a track to another list ================= */
+const canHold = (list, track) => track.type !== 'youtube' || list.kind !== 'links';
+/* リンクの曲の名前を自分で付ける */
+function renameTrackFlow(l, t, after){
+  const name = prompt('名前', t.title === t.url ? '' : t.title);
+  if (name && name.trim()) { t.title = name.trim(); touchList(l); save(); renderLibrary(); if (after) after(); }
+}
 function openMovePicker(srcList, track, mode){
   const compatible = l => tracksAccessible(l) && l.id !== srcList.id &&
-    (track.type === 'youtube' ? l.kind !== 'links' : l.kind === 'links');
+    canHold(l, track);
   const cands = S.lists.filter(compatible);
   if (!cands.length) { alert((mode === 'copy' ? 'コピー' : '移動') + 'できる再生リストがありません。'); return; }
   $('moveTitle').textContent = (mode === 'copy' ? 'コピー先' : '移動先') + 'の再生リスト';
@@ -1015,7 +1023,7 @@ function renderDropPanel(){
     const h = document.createElement('div'); h.className = 'dptheme'; h.textContent = themeName(th);
     panel.appendChild(h);
     S.lists.filter(l => l.themeId === th.id && tracksAccessible(l) && l.id !== src.id &&
-      (track.type === 'youtube' ? l.kind !== 'links' : l.kind === 'links')).forEach(l => {
+      canHold(l, track)).forEach(l => {
       panel.appendChild(mkTarget(nums[l.id] + '. ' + dispName(l), false, ctrl => finishDrop(src, track, l, ctrl || DROP_MODE === 'copy')));
     });
     if (track.type === 'youtube') {
@@ -1180,7 +1188,7 @@ function renderOrgPane(el, v){
     const track = tracksOf(srcL).find(t => t.id === DRAG.trackId); if (!track) return;
     const dst = paneBase(v);
     if (!dst || dst.id === srcL.id || !tracksAccessible(dst)) return;
-    if (track.type === 'youtube' ? dst.kind === 'links' : dst.kind !== 'links') { showMsg('この再生リストには入れられません'); return; }
+    if (!canHold(dst, track)) { showMsg('この再生リストには入れられません'); return; }
     finishDrop(srcL, track, dst, !!e.ctrlKey);
   };
 }
@@ -1407,10 +1415,7 @@ function buildTrackRow(l, t, i, onPlay, editable){
     const b = document.createElement('button'); b.className = 'iconbtn'; b.textContent = label; b.title = title;
     b.onclick = e => { e.stopPropagation(); fn(); }; return b;
   };
-  if (t.type !== 'youtube') ops.appendChild(mk('✎', 'タイトルを直す', () => {
-    const name = prompt('タイトル', t.title);
-    if (name && name.trim()) { t.title = name.trim(); touchList(l); save(); renderLibrary(); }
-  }));
+  if (t.type !== 'youtube') ops.appendChild(mk('✎', '名前を変更', () => renameTrackFlow(l, t)));
   ops.appendChild(mk('↑', '上へ', () => moveTrackIn(l, i, -1)));
   ops.appendChild(mk('↓', '下へ', () => moveTrackIn(l, i, 1)));
   ops.appendChild(mk('⇄', '別の再生リストへ移動／コピー', () => openMenu('「' + t.title + '」', [
@@ -1432,6 +1437,9 @@ function buildTrackRow(l, t, i, onPlay, editable){
     e.stopPropagation(); togglePlay();
   };
   row.appendChild(img); row.appendChild(meta); if (editable) row.appendChild(ops);
+  if (!editable && !onPlay && t.type !== 'youtube') {
+    const rn = mk('✎', '名前を変更', () => renameTrackFlow(l, t)); rn.classList.add('rn'); row.appendChild(rn);
+  }
   row.draggable = !!editable;
   row.addEventListener('dragstart', e => {
     if (!editable) return;
@@ -1722,6 +1730,26 @@ function deleteListFlow(p, refresh){
     refresh();
   });
 }
+/* テーマごとロックしている所の出し入れは、ロックを外してから（中身が保管庫に残るため） */
+const canMoveList = l => !!l && !l.themeLocked && !(themeById(l.themeId) || {}).locked;
+function moveListFlow(l, refresh){
+  const items = S.themes.filter(t => t.id !== l.themeId && !t.locked).map(t => ({ label: themeName(t), fn: () => {
+    l.themeId = t.id; l.updatedAt = nowIso();
+    if (S.view.listId === l.id) S.view.themeId = t.id;
+    if (MORG.listId === l.id) MORG.sel.clear();
+    save(); renderLibrary(); refresh();
+  } }));
+  if (!items.length) { alert('移動できるテーマがありません。先にテーマを追加してください。'); return; }
+  openMenu('「' + dispName(l) + '」の移動先テーマ', items);
+}
+function newLinkListFlow(th, refresh){
+  const n = S.lists.filter(l => l.themeId === th.id && l.kind === 'links').length;
+  const name = prompt('リンク集の名前', n ? 'リンク集 ' + (n + 1) : 'リンク集');
+  if (!name || !name.trim()) return;
+  const l = mkList(th.id, name.trim(), []); l.kind = 'links'; S.lists.push(l); save();
+  if (MORG.listId) MORG.listId = l.id;
+  setView(l.id); renderLibrary(); refresh();
+}
 function manageListMenu(p, refresh){
   const th = themeById(p.themeId);
   const items = [
@@ -1729,6 +1757,8 @@ function manageListMenu(p, refresh){
     { label: !p.locked ? 'ロックする' : (UL.has(p.id) ? 'ロックし直す' : 'ロックを外す'), fn: () => lockFlow(p, refresh) },
     { label: 'テーマ名を変更', fn: () => { if (th) { renameTheme(th.id); refresh(); } } },
     ...(th && !th.system ? [{ label: !th.locked ? 'テーマをロックする' : (UT.has(th.id) ? 'テーマをロックし直す' : 'テーマのロックを外す'), fn: () => themeLockFlow(th, refresh) }] : []),
+    ...(canMoveList(p) ? [{ label: 'このリストを別のテーマへ移動', fn: () => moveListFlow(p, refresh) }] : []),
+    ...(th && themeAccessible(th) && !th.locked ? [{ label: 'リンク集を新しく作る（このテーマ）', fn: () => newLinkListFlow(th, refresh) }] : []),
     { label: 'リストを削除', danger: true, fn: () => deleteListFlow(p, refresh) },
   ];
   if (th && !th.system) items.push({ label: 'テーマを削除（再生リストは未分類へ）', danger: true, fn: () => { deleteTheme(th.id); refresh(); } });
@@ -1852,7 +1882,7 @@ function myList(){
 }
 function jumpToAdded(p, kind){
   if (!p || !kind || kind === 'locked' || kind === 'share') return;
-  const land = kind === 'youtube' ? p : linkListFor(p.themeId);
+  const land = kind === 'youtube' || p.kind === 'links' ? p : linkListFor(p.themeId);
   if (land) setView(land.id);
 }
 function addTargetList(){
@@ -1880,7 +1910,7 @@ async function addFromText(list, text){
   const s = pickUrl(text);
   if (s) {
     const det = detectSite(s) || { type: 'link', site: 'LINK' };
-    const target = linkListFor(list.themeId);
+    const target = list.kind === 'links' ? list : linkListFor(list.themeId);
     if (!tracksAccessible(target)) return 'locked';
     tracksOf(target).push(mkTypedTrack(s, det));
     touchList(target); save();
@@ -2066,6 +2096,11 @@ function renderMOrg(){
     row.appendChild(cb);
     if (t.type === 'youtube') { const im = document.createElement('img'); im.className = 'tt'; im.alt = ''; im.src = 'https://i.ytimg.com/vi/' + t.videoId + '/hqdefault.jpg'; row.appendChild(im); }
     const ti = document.createElement('div'); ti.className = 'ti'; ti.textContent = t.title || t.url || ''; row.appendChild(ti);
+    if (t.type !== 'youtube') {
+      const rn = document.createElement('button'); rn.type = 'button'; rn.className = 'iconbtn rn'; rn.textContent = '✎'; rn.title = '名前を変更';
+      rn.onclick = e => { e.stopPropagation(); renameTrackFlow(l, t, renderMOrg); };
+      row.appendChild(rn);
+    }
     row.onclick = () => { if (MORG.sel.has(t.id)) MORG.sel.delete(t.id); else MORG.sel.add(t.id); renderMOrg(); };
     box.appendChild(row);
   });
@@ -2080,7 +2115,7 @@ function renderMOrgDest(box){
   const back = document.createElement('button'); back.className = 'btn ghost small morgback'; back.textContent = '← 戻る';
   back.onclick = () => { MORG.mode = 'pick'; renderMOrg(); };
   box.appendChild(back);
-  const cands = S.lists.filter(l => tracksAccessible(l) && l.id !== src.id && (src.kind === 'links' ? l.kind === 'links' : l.kind !== 'links'));
+  const cands = S.lists.filter(l => tracksAccessible(l) && l.id !== src.id && tracksOf(src).filter(t => MORG.sel.has(t.id)).every(t => canHold(l, t)));
   if (!cands.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = '宛先にできる再生リストがありません。'; box.appendChild(e); return; }
   cands.forEach(l => {
     const b = document.createElement('button'); b.className = 'btn morgdest';
@@ -2669,7 +2704,7 @@ function exportShare(){
   closeShare();
 }
 /* QR に入れるリンク。th=テーマ名、n=リスト名、v=YouTube の ID（.区切り）、l=リンク曲の URL（1曲ずつ）の順に並べる */
-function shareUrl(themes){
+function shareUrl(themes, noNames){
   const p = new URLSearchParams();
   p.set('q', '2');
   themes.forEach(th => {
@@ -2678,7 +2713,7 @@ function shareUrl(themes){
       p.append('n', l.name);
       const yt = l.tracks.filter(t => t.type === 'youtube' && t.videoId).map(t => t.videoId);
       if (yt.length) p.append('v', yt.join('.'));
-      l.tracks.forEach(t => { if (!(t.type === 'youtube' && t.videoId) && t.url) p.append('l', t.url); });
+      l.tracks.forEach(t => { if (!(t.type === 'youtube' && t.videoId) && t.url) { p.append('l', t.url); if (!noNames && t.title && t.title !== t.url) p.append('t', t.title); } });
     });
   });
   return location.origin + location.pathname + '#' + p.toString();
@@ -2686,7 +2721,8 @@ function shareUrl(themes){
 function openShareQr(){
   const themes = sharePick(); if (!themes.length) return;
   if (typeof qrcode !== 'function') { alert('QRの準備ができていません。'); return; }
-  const url = shareUrl(themes);
+  let url = shareUrl(themes);
+  if (url.length > 1400) url = shareUrl(themes, true);
   if (url.length > 1400) { alert('選んだ曲が多すぎてQRに入りません。曲を減らすか、ファイルで共有してください。'); return; }
   let qr = null;
   for (let t = 4; t <= 40 && !qr; t++) { try { const c = qrcode(t, 'L'); c.addData(url); c.make(); qr = c; } catch (e) {} }
@@ -2839,16 +2875,21 @@ function mergeShared(themes){
     let fresh = false;
     if (!th) { th = mkTheme(src.name || '受け取り'); fresh = true; }
     src.lists.forEach(sl => {
-      [false, true].forEach(isLink => {
-        const tracks = sl.tracks.filter(t => (t.type !== 'youtube') === isLink);
-        if (!tracks.length) return;
-        let dst = S.lists.find(l => l.themeId === th.id && tracksAccessible(l) &&
-          (isLink ? l.kind === 'links' : l.kind !== 'links' && dispName(l).trim() === sl.name)) || null;
-        const have = new Set(dst ? tracksOf(dst).map(trackKey) : []);
+      const same = S.lists.filter(l => l.themeId === th.id && tracksAccessible(l) && dispName(l).trim() === sl.name);
+      const allLinks = sl.tracks.every(t => t.type !== 'youtube');
+      const made = [], groups = new Map();
+      sl.tracks.forEach(t => {
+        let dst = same.find(l => canHold(l, t)) || made.find(l => canHold(l, t));
+        if (!dst) { dst = mkList(th.id, sl.name, []); if (allLinks) dst.kind = 'links'; made.push(dst); }
+        if (!groups.has(dst)) groups.set(dst, []);
+        groups.get(dst).push(t);
+      });
+      groups.forEach((tracks, dst) => {
+        const have = new Set(tracksOf(dst).map(trackKey));
         const news = tracks.filter(t => { const k = trackKey(t); if (have.has(k)) { skipped++; return false; } have.add(k); return true; });
         if (!news.length) return;
         if (fresh) { S.themes.push(th); fresh = false; }
-        if (!dst) { dst = mkList(th.id, isLink ? 'リンク集' : sl.name, []); if (isLink) dst.kind = 'links'; S.lists.push(dst); }
+        if (!S.lists.includes(dst)) S.lists.push(dst);
         tracksOf(dst).push(...news);
         touchList(dst);
         added += news.length;
@@ -2909,6 +2950,7 @@ function parseShareHash(p){
     else if (k === 'n' && th) { li = { name: v, tracks: [] }; th.lists.push(li); }
     else if (k === 'v' && li) v.split('.').filter(Boolean).forEach(id => li.tracks.push({ type: 'youtube', videoId: id }));
     else if (k === 'l' && li) li.tracks.push({ url: v });
+    else if (k === 't' && li && li.tracks.length && li.tracks[li.tracks.length - 1].url) li.tracks[li.tracks.length - 1].title = v;
   }
   return themes;
 }
