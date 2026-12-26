@@ -3,6 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101014">
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>ミニプレイヤー</title>
 <style>
   :root{
@@ -279,6 +284,8 @@
       <button class="dbtn" id="btnShuffle" title="シャッフル"><svg viewBox="0 0 24 24"><path d="M10.6 9.5 12 8.1 8.9 5H4v2h4.1l2.5 2.5zm3.8 5L12 12.1l-1.4 1.4 2.4 2.4-1.6 1.6H4v2h8.1l3.2-3.2 2.6 2.6H22v-2h-2.6l-5-5zM22 5h-4.1l-1.9 1.9 1.4 1.4L19 6.7V9h3V5z" transform="scale(0.92)"/></svg></button>
       <button class="tbtn" id="btnPin" title="スクロールしても動画を上に残す">固定</button>
       <div class="vol"><button class="dbtn" id="btnMute" title="ミュート" style="width:32px;height:26px"><svg id="icoSndOn" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a3.5 3.5 0 0 0-2-3.15v6.3a3.5 3.5 0 0 0 2-3.15zm-2-7.6v2.1a5.5 5.5 0 0 1 0 11v2.1a7.5 7.5 0 0 0 0-15.2z"/></svg><svg id="icoSndOff" viewBox="0 0 24 24" style="display:none"><path d="M3 9v6h4l5 5V4L7 9H3zm14.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4-2.7-2.7z"/></svg></button><span>音量</span><input type="range" id="vol" min="0" max="100" value="80"></div>
+      <button class="tbtn" id="btnRate" title="再生速度">1x</button>
+      <button class="tbtn" id="btnSleep" title="スリープタイマー">タイマー</button>
       <button class="tbtn" id="btnBar" title="デッキだけの形にする">デッキ</button>
     </div>
     <div class="msg" id="msg"></div>
@@ -1416,7 +1423,7 @@ function loadVid(vid, title, opts){
   NP = { vid, title: title || '' };
   P.ready = false; P.state = -1; P.time = opts.start || 0; P.dur = 0; P.loadSeq = (P.loadSeq || 0) + 1;
   frame.src = embedUrl(vid, !!opts.autoplay, opts.start || 0);
-  updateLcd(); updatePlayIcon(); updatePbInfo();
+  updateLcd(); updatePlayIcon(); updatePbInfo(); updateMediaSession();
   clearTimeout(P.loadTimer);
   P.loadTimer = setTimeout(() => {
     if (!P.ready) {
@@ -1509,6 +1516,7 @@ window.addEventListener('message', e => {
   if (d.event === 'onReady') {
     P.ready = true; clearTimeout(P.loadTimer); showMsg('');
     cmd('setVolume', [S.volume]);
+    cmd('setPlaybackRate', [S.rate || 1]);
     if (S.muted) cmd('mute');
   }
   if (d.event === 'infoDelivery' && d.info) {
@@ -1566,6 +1574,7 @@ function updatePlayIcon(){
   document.body.classList.toggle('paused', !playing);
   $('icoPlay').style.display = playing ? 'none' : '';
   $('icoPause').style.display = playing ? '' : 'none';
+  if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = playing ? 'playing' : 'paused'; } catch(e) {} }
 }
 $('btnPlay').onclick = togglePlay;
 $('btnNext').onclick = () => step(1);
@@ -1638,6 +1647,89 @@ function init(){
   updateLcd(); updatePbInfo();
   setTimeout(checkClipboard, 800);
 }
+/* --- PWA: service worker + Web Share Target intake --- */
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+function offerShared(text){
+  const vid = parseVideoId(text);
+  clipOfferedFor = text; clipText = text;
+  $('clipBar').classList.add('open');
+  if (vid) {
+    $('clipText').textContent = '共有された動画を追加しますか？（読み取り中…）';
+    fetchMeta(vid).then(meta => { if (clipText === text) $('clipText').textContent = '追加：' + meta.title; });
+  } else {
+    const det = detectSite(text);
+    $('clipText').textContent = '追加：' + (det && det.site !== 'LINK' ? det.site + ' のリンク' : 'リンク') + '（' + text + '）';
+  }
+}
+try {
+  const sp = new URLSearchParams(location.search);
+  const raw = sp.get('url') || sp.get('text') || sp.get('title') || '';
+  const m = raw.match(/https?:\/\/\S+/);
+  if (m) { history.replaceState(null, '', location.pathname); setTimeout(() => offerShared(m[0]), 500); }
+} catch(e) {}
+
+/* --- Media Session: OS media keys / lock-screen controls --- */
+function updateMediaSession(){
+  if (!('mediaSession' in navigator) || !NP.vid) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: NP.title || 'ミニプレイヤー',
+      artist: 'ミニプレイヤー',
+      artwork: [{ src: 'https://i.ytimg.com/vi/' + NP.vid + '/hqdefault.jpg', sizes: '480x360', type: 'image/jpeg' }]
+    });
+  } catch(e) {}
+}
+if ('mediaSession' in navigator) {
+  try {
+    navigator.mediaSession.setActionHandler('play', () => cmd('playVideo'));
+    navigator.mediaSession.setActionHandler('pause', () => cmd('pauseVideo'));
+    navigator.mediaSession.setActionHandler('previoustrack', () => step(-1));
+    navigator.mediaSession.setActionHandler('nexttrack', () => step(1));
+    navigator.mediaSession.setActionHandler('seekto', e => { if (typeof e.seekTime === 'number') cmd('seekTo', [e.seekTime, true]); });
+    navigator.mediaSession.setActionHandler('seekbackward', e => { const o = (e && e.seekOffset) || 10; cmd('seekTo', [Math.max(0, P.time - o), true]); });
+    navigator.mediaSession.setActionHandler('seekforward', e => { const o = (e && e.seekOffset) || 10; cmd('seekTo', [P.time + o, true]); });
+  } catch(e) {}
+}
+
+/* --- keyboard shortcuts --- */
+function setVol(v){
+  S.volume = Math.max(0, Math.min(100, v));
+  if (S.muted && S.volume > 0) { S.muted = false; cmd('unMute'); paintMute(); }
+  $('vol').value = S.volume; cmd('setVolume', [S.volume]); save();
+}
+document.addEventListener('keydown', e => {
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+  if (e.code === 'Space' && !(t && t.tagName === 'BUTTON')) { e.preventDefault(); togglePlay(); }
+  else if (e.key === 'ArrowRight') { cmd('seekTo', [P.time + 10, true]); }
+  else if (e.key === 'ArrowLeft') { cmd('seekTo', [Math.max(0, P.time - 10), true]); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); setVol(S.volume + 5); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); setVol(S.volume - 5); }
+  else if (e.key === 'm' || e.key === 'M') { $('btnMute').click(); }
+});
+
+/* --- playback rate --- */
+const RATES = [1, 1.25, 1.5, 2, 0.5, 0.75];
+function paintRate(){ const r = S.rate || 1; $('btnRate').textContent = r + 'x'; $('btnRate').title = '再生速度：' + r + 'x（押すと切替）'; }
+$('btnRate').onclick = () => {
+  const cur = S.rate || 1;
+  S.rate = RATES[(RATES.indexOf(cur) + 1) % RATES.length];
+  save(); paintRate(); cmd('setPlaybackRate', [S.rate]);
+};
+paintRate();
+
+/* --- sleep timer --- */
+const SLEEPS = [0, 15, 30, 60, 90];
+let sleepTimer = null, sleepMin = 0;
+function paintSleep(){ $('btnSleep').textContent = sleepMin ? 'あと' + sleepMin + '分' : 'タイマー'; $('btnSleep').classList.toggle('on', !!sleepMin); $('btnSleep').title = 'スリープタイマー' + (sleepMin ? '：' + sleepMin + '分後に止まります' : '：オフ（押すと切替）'); }
+$('btnSleep').onclick = () => {
+  sleepMin = SLEEPS[(SLEEPS.indexOf(sleepMin) + 1) % SLEEPS.length];
+  clearTimeout(sleepTimer);
+  if (sleepMin) sleepTimer = setTimeout(() => { cmd('pauseVideo'); sleepMin = 0; paintSleep(); showMsg('スリープタイマーで止めました。'); }, sleepMin * 60000);
+  paintSleep();
+};
+paintSleep();
+
 init();
 
 </script>
