@@ -189,11 +189,16 @@
   .sheetrow{display:flex;gap:8px;margin-top:10px;align-items:center}
   .sheetrow #sheetAdd{margin-left:auto}
   .tabbar{display:none}
+  .searchrow{display:none;gap:8px;margin:0 0 8px}
+  .searchrow.open{display:flex}
+  .searchrow input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:16px;background:#141419;color:var(--ink);min-width:0}
+  .tabbtn.on{background:var(--accent);border-color:var(--accent);color:#08130a}
   @media (max-width:720px){
     .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:250;background:#141419;border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:8px}
     .tabbtn{flex:1;min-height:48px;border:1px solid var(--line);border-radius:10px;background:#1d1d24;color:var(--ink);font-size:14.5px;font-weight:700;cursor:pointer}
     .tabbtn:active{background:#26262f}
     .addrow{display:none}
+    #libSearch{display:none}
     .wrap{padding-bottom:76px}
   }
   .addrow input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:13.5px;background:#141419;color:var(--ink);min-width:0}
@@ -335,6 +340,10 @@
     <div class="libbody">
       <aside class="libside" id="libside"></aside>
       <div class="libmain">
+        <div class="searchrow" id="searchRow">
+          <input type="text" id="tabSearchInput" placeholder="曲を検索">
+          <button class="iconbtn" id="tabSearchClose" title="検索を閉じる">✕</button>
+        </div>
         <div class="libselect"><div class="listdd">
           <button type="button" class="ddbtn" id="ddBtn"><span id="ddLabel">—</span><span class="ddcaret">▾</span></button>
           <div class="ddmenu" id="ddMenu"></div>
@@ -1439,7 +1448,16 @@ $('sheetAdd').onclick = async () => {
 };
 $('sheetInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('sheetAdd').click(); });
 $('tabAdd').onclick = () => $('btnAddOpen').click();
-$('tabSearch').onclick = () => { const s = $('libSearch'); s.focus(); s.scrollIntoView({ block: 'nearest' }); };
+$('tabSearch').onclick = () => {
+  const row = $('searchRow');
+  const willOpen = !row.classList.contains('open');
+  row.classList.toggle('open', willOpen);
+  $('tabSearch').classList.toggle('on', willOpen);
+  if (willOpen) { const s = $('tabSearchInput'); setTimeout(() => s.focus(), 30); }
+  else { SEARCHQ = ''; $('tabSearchInput').value = ''; $('libSearch').value = ''; applySearch(); }
+};
+$('tabSearchInput').addEventListener('input', () => { SEARCHQ = $('tabSearchInput').value.trim().toLowerCase(); $('libSearch').value = $('tabSearchInput').value; applySearch(); });
+$('tabSearchClose').onclick = () => { SEARCHQ = ''; $('tabSearchInput').value = ''; $('libSearch').value = ''; applySearch(); $('searchRow').classList.remove('open'); $('tabSearch').classList.remove('on'); };
 
 /* clipboard shortcut: if the clipboard holds a YouTube URL, offer one-tap add */
 let clipText = null, clipOfferedFor = null;
