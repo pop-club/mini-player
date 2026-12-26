@@ -34,7 +34,9 @@
   body.pin .stagewrap{position:sticky;top:8px;z-index:5}
   /* Winamp-style deck */
   .deck{background:linear-gradient(180deg,#34343f,#22222b);border:1px solid #000;border-radius:10px;padding:10px 12px 12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 4px 14px rgba(0,0,0,.4)}
-  .lcd{display:flex;align-items:center;gap:12px;background:#000;border:1px solid #000;border-radius:4px;box-shadow:inset 0 0 0 1px #2c2c33,inset 0 2px 8px rgba(0,0,0,.9);color:var(--lcd);font-family:"Courier New",ui-monospace,monospace;padding:7px 10px}
+  .lcd{display:flex;flex-direction:column;align-items:stretch;gap:1px;background:#000;border:1px solid #000;border-radius:4px;box-shadow:inset 0 0 0 1px #2c2c33,inset 0 2px 8px rgba(0,0,0,.9);color:var(--lcd);font-family:"Courier New",ui-monospace,monospace;padding:7px 10px}
+  .lcdrow{display:flex;align-items:center;gap:12px}
+  .lcdsub{font-size:11px;color:#9a9da3;font-family:system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .lcd .t{font-size:13.5px;font-weight:700;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.03em}
   .lcd .time{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
   .pbinfo{font-size:11.5px;color:var(--dim);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -155,7 +157,6 @@
     .lcd{padding:5px 8px;gap:8px}
     .lcd .t{font-size:12.5px}
     .lcd .time{font-size:12px}
-    .pbinfo{margin:4px 1px 1px;font-size:11.5px}
     .seek{margin:5px 0 1px}
     .transport{gap:5px;margin-top:6px}
     .tbtn{padding:6px 9px;font-size:13px}
@@ -169,6 +170,9 @@
     .track{gap:8px;padding:5px}
     .grouphead{margin:10px 0 4px}
   }
+  @media (max-width:720px){ .plhead .name{display:none} }
+  body.bar .plhead .name{display:none}
+  @media (min-width:1200px){ .library .plhead .name{display:none} }
   body.bar .deck{padding:8px}
   body.bar .transport{gap:5px;margin-top:6px}
   body.bar .volrow{margin-top:6px}
@@ -186,8 +190,7 @@
 <div class="wrap">
   <div class="stagewrap"><div class="stage" id="stage"></div></div>
   <div class="deck" id="deck">
-    <div class="lcd"><div class="t" id="lcdTitle">—</div><div class="time" id="lcdTime">0:00 / 0:00</div></div>
-    <div class="pbinfo" id="pbInfo">再生中：—</div>
+    <div class="lcd"><div class="lcdrow"><div class="t" id="lcdTitle">—</div><div class="time" id="lcdTime">0:00 / 0:00</div></div><div class="lcdsub" id="pbInfo">再生中：—</div></div>
     <div class="seekrow"><input type="range" id="seek" min="0" max="1000" value="0"></div>
     <div class="transport">
       <button class="dbtn" id="btnPrev" title="前へ"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
@@ -211,8 +214,7 @@
     <div class="libhead">
       <h2>ライブラリ</h2>
       <div class="sp">
-        <button class="btn ghost small" id="btnExport">書き出し</button>
-        <button class="btn ghost small" id="btnImport">読み込み</button>
+        <button class="btn ghost small" id="btnLibMenu">⋯</button>
         <input type="file" id="fileImport" accept="application/json,.json" style="display:none">
       </div>
     </div>
@@ -975,7 +977,7 @@ document.addEventListener('drop', async e => {
 });
 
 /* ================= JSON export / import ================= */
-$('btnExport').onclick = () => {
+function doExport(){
   const data = { format: 'mini-player-library', version: 2, exportedAt: nowIso(), appVersion: APP_VERSION, themes: S.themes, lists: S.lists };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
@@ -986,8 +988,11 @@ $('btnExport').onclick = () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   S.settings.lastBackupAt = nowIso(); save(); renderBackup();
-};
-$('btnImport').onclick = () => $('fileImport').click();
+}
+$('btnLibMenu').onclick = () => openMenu('ライブラリ', [
+  { label: '書き出し（バックアップ）', fn: doExport },
+  { label: '読み込み', fn: () => $('fileImport').click() }
+]);
 $('fileImport').addEventListener('change', async () => {
   const f = $('fileImport').files[0];
   $('fileImport').value = '';
