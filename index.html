@@ -1547,7 +1547,6 @@ function fillMOrgMenu(){
   const menu = $('mOrgMenu'); menu.innerHTML = '';
   S.themes.forEach(th => {
     const ls = S.lists.filter(l => l.themeId === th.id);
-    if (!ls.length) return;
     const h = document.createElement('div'); h.className = 'ddtheme';
     h.innerHTML = '<span class="ddtname"></span>'; h.querySelector('.ddtname').textContent = th.name;
     menu.appendChild(h);
@@ -1558,7 +1557,26 @@ function fillMOrgMenu(){
       b.onclick = () => { menu.classList.remove('open'); if (!l.locked) { MORG.listId = l.id; MORG.sel.clear(); MORG.mode = 'pick'; renderMOrg(); } };
       menu.appendChild(b);
     });
+    const add = document.createElement('button'); add.type = 'button'; add.className = 'ddlist ddaddlist';
+    add.textContent = '＋ 再生リストを追加';
+    add.onclick = () => {
+      menu.classList.remove('open');
+      const name = prompt('再生リストの名前');
+      if (!name || !name.trim()) return;
+      const nl = mkList(th.id, name.trim());
+      S.lists.push(nl); save(); renderLibrary();
+      MORG.listId = nl.id; MORG.sel.clear(); MORG.mode = 'pick'; renderMOrg();
+    };
+    menu.appendChild(add);
   });
+  const at = document.createElement('button'); at.type = 'button'; at.className = 'ddadd themeadd';
+  at.textContent = '＋ テーマを追加';
+  at.onclick = () => {
+    menu.classList.remove('open');
+    const name = prompt('テーマの名前');
+    if (name && name.trim()) { const th = mkTheme(name.trim()); S.themes.push(th); save(); renderLibrary(); renderMOrg(); }
+  };
+  menu.appendChild(at);
 }
 function paintMOrgBar(){
   const n = MORG.sel.size;
