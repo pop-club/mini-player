@@ -65,6 +65,15 @@
   .pickertitle{font-weight:700;margin-bottom:10px}
   .pickitem{display:block;width:100%;text-align:left;background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:9px 10px;margin-bottom:6px;cursor:pointer;font-size:13.5px}
   .pickitem.dangeritem{color:var(--danger)}
+  .droppanel{position:fixed;top:70px;right:12px;width:300px;max-width:88vw;max-height:76vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 40px rgba(0,0,0,.55);padding:10px;z-index:70;display:none}
+  .droppanel.open{display:block}
+  .droppanel .dphead{display:flex;gap:6px;margin-bottom:6px}
+  .droppanel .dphead .btn{flex:1}
+  .dptheme{font-size:12px;color:var(--dim);font-weight:700;margin:8px 0 4px}
+  .dptarget{display:block;width:100%;text-align:left;background:var(--panel2);border:1px dashed var(--line);color:var(--ink);border-radius:8px;padding:8px 10px;margin-bottom:5px;font-size:13px}
+  .dptarget.over{border-color:var(--green);background:#1d2b21;color:var(--green)}
+  .dptarget.new{color:var(--dim)}
+  .track.dragging{opacity:.45}
   .grouphead{font-size:13px;font-weight:700;margin:16px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--line)}
   .grouphead:first-child{margin-top:2px}
   .theme .tn{cursor:pointer}
@@ -261,6 +270,7 @@
     <button class="btn ghost small" id="moveCancel">やめる</button>
   </div>
 </div>
+<div class="droppanel" id="dropPanel"></div>
 <div class="picker" id="menuPicker">
   <div class="pickerbox">
     <div class="pickertitle" id="menuTitle"></div>
@@ -531,6 +541,56 @@ function doMoveTrack(src, track, dst){
   if (S.play.trackId === track.id) S.play.listId = dst.id; /* playback follows the track */
   touchList(src); touchList(dst); save(); renderLibrary();
 }
+/* drag & drop: dragging a track opens a panel of drop targets (move / copy / new playlist) */
+let DRAG = null, DROP_MODE = 'move';
+function finishDrop(src, track, dst, copy){
+  if (copy) doCopyTrack(src, track, dst); else doMoveTrack(src, track, dst);
+  hideDropPanel();
+}
+function renderDropPanel(){
+  const panel = $('dropPanel'); panel.innerHTML = '';
+  const head = document.createElement('div'); head.className = 'dphead';
+  [['move', '移動'], ['copy', 'コピー']].forEach(([m, label]) => {
+    const b = document.createElement('button');
+    b.className = 'btn small' + (DROP_MODE === m ? '' : ' ghost');
+    b.textContent = label;
+    b.onmousedown = e => e.preventDefault();
+    b.onclick = () => { DROP_MODE = m; renderDropPanel(); };
+    head.appendChild(b);
+  });
+  panel.appendChild(head);
+  if (!DRAG) return;
+  const src = listById(DRAG.listId); if (!src || !tracksAccessible(src)) return;
+  const track = tracksOf(src).find(t => t.id === DRAG.trackId); if (!track) return;
+  const nums = listNumbers();
+  const mkTarget = (label, isNew, fn) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'dptarget' + (isNew ? ' new' : ''); b.textContent = label;
+    b.addEventListener('dragover', e => { e.preventDefault(); b.classList.add('over'); });
+    b.addEventListener('dragleave', () => b.classList.remove('over'));
+    b.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); fn(e.ctrlKey); });
+    return b;
+  };
+  S.themes.forEach(th => {
+    const h = document.createElement('div'); h.className = 'dptheme'; h.textContent = th.name;
+    panel.appendChild(h);
+    S.lists.filter(l => l.themeId === th.id && tracksAccessible(l) && l.id !== src.id &&
+      (track.type === 'youtube' ? l.kind !== 'links' : l.kind === 'links')).forEach(l => {
+      panel.appendChild(mkTarget(nums[l.id] + '. ' + dispName(l), false, ctrl => finishDrop(src, track, l, ctrl || DROP_MODE === 'copy')));
+    });
+    if (track.type === 'youtube') {
+      panel.appendChild(mkTarget('＋ 新しい再生リストを作って入れる', true, ctrl => {
+        const name = prompt('再生リストの名前');
+        if (!name || !name.trim()) { hideDropPanel(); return; }
+        const nl = mkList(th.id, name.trim());
+        S.lists.push(nl); save();
+        finishDrop(src, track, nl, ctrl || DROP_MODE === 'copy');
+      }));
+    }
+  });
+}
+function showDropPanel(){ renderDropPanel(); $('dropPanel').classList.add('open'); }
+function hideDropPanel(){ $('dropPanel').classList.remove('open'); }
 function closeMovePicker(){ $('movePicker').classList.remove('open'); }
 $('moveCancel').onclick = closeMovePicker;
 $('movePicker').addEventListener('click', e => { if (e.target === $('movePicker')) closeMovePicker(); });
@@ -708,6 +768,14 @@ function buildTrackRow(l, t, i){
     });
   }));
   row.appendChild(img); row.appendChild(meta); row.appendChild(ops);
+  row.draggable = true;
+  row.addEventListener('dragstart', e => {
+    DRAG = { listId: l.id, trackId: t.id };
+    row.classList.add('dragging');
+    try { e.dataTransfer.setData('text/plain', t.title); e.dataTransfer.effectAllowed = 'copyMove'; } catch(err) {}
+    showDropPanel();
+  });
+  row.addEventListener('dragend', () => { DRAG = null; row.classList.remove('dragging'); hideDropPanel(); });
   row.onclick = () => {
     if (S.view.mode === 'theme') { S.play.scope = { type: 'theme', themeId: l.themeId }; setCurrent(l.id, t.id, true); }
     else playTrack(l.id, t.id, true);
