@@ -158,6 +158,7 @@
         <div class="plhead">
           <div class="name" id="plTitle">—</div>
           <div class="sp">
+            <button class="iconbtn" id="plLock">ロック</button>
             <button class="iconbtn" id="plRename">名前変更</button>
             <button class="iconbtn danger" id="plDelete">削除</button>
           </div>
@@ -233,7 +234,7 @@ function mkTypedTrack(url, det){
   return t;
 }
 function mkList(themeId, name, tracks){
-  return { id: uid(), themeId, name, createdAt: nowIso(), updatedAt: nowIso(), locked: false, hint: '', crypto: null, tracks: tracks || [] };
+  return { id: uid(), themeId, name, createdAt: nowIso(), updatedAt: nowIso(), locked: false, hint: '', crypto: null, kind: 'normal', tracks: tracks || [] };
 }
 function mkTheme(name, system){ return { id: uid(), name, system: !!system, createdAt: nowIso(), updatedAt: nowIso() }; }
 
@@ -285,8 +286,66 @@ const themeById = id => S.themes.find(t => t.id === id) || null;
 const listById = id => S.lists.find(l => l.id === id) || null;
 const viewList = () => listById(S.view.listId);
 const playList = () => listById(S.play.listId);
-const playTrackObj = () => { const l = playList(); return l ? (l.tracks.find(t => t.id === S.play.trackId) || null) : null; };
-function touchList(l){ if (l) l.updatedAt = nowIso(); }
+const playTrackObj = () => { const l = playList(); return l ? (tracksOf(l).find(t => t.id === S.play.trackId) || null) : null; };
+function touchList(l){
+  if (!l) return;
+  l.updatedAt = nowIso();
+  /* edits to an unlocked list are re-encrypted into its stored form right away */
+  if (l.locked && UL.has(l.id)) { const u = UL.get(l.id); encryptInto(l, u.key, { name: u.name, tracks: u.tracks }).then(() => save()); }
+}
+
+/* ================= list lock (AES-GCM + PBKDF2, hint stays visible) ================= */
+const UL = new Map(); /* listId -> { name, tracks, key } : session-only, never persisted */
+const isLockedList = l => !!l && !!l.locked;
+const tracksAccessible = l => !!l && (!l.locked || UL.has(l.id));
+function tracksOf(l){ if (!l) return []; if (!l.locked) return l.tracks; const u = UL.get(l.id); return u ? u.tracks : []; }
+function dispName(l){ if (!l) return '—'; if (!l.locked) return l.name; const u = UL.get(l.id); return u ? u.name : (l.hint || '🔒 ロック中'); }
+const b64enc = buf => { const b = new Uint8Array(buf); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
+const b64dec = s => { const bin = atob(s); const b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); return b; };
+async function deriveKey(password, saltBytes, iterations){
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: saltBytes, iterations, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function encryptInto(l, key, data){
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(data)));
+  l.crypto.iv = b64enc(iv); l.payload = b64enc(ct);
+}
+async function lockListNow(l, password, hint){
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await deriveKey(password, salt, 600000);
+  l.crypto = { alg: 'AES-GCM', kdf: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt: b64enc(salt), iv: '' };
+  await encryptInto(l, key, { name: l.name, tracks: l.tracks });
+  l.hint = hint || ''; l.locked = true; l.name = ''; l.tracks = [];
+  UL.delete(l.id);
+  if (S.play.listId === l.id && typeof stopPlayback === 'function') stopPlayback();
+  touchList(l); save(); renderLibrary();
+}
+async function unlockList(l, password){
+  try {
+    const key = await deriveKey(password, b64dec(l.crypto.salt), l.crypto.iterations);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64dec(l.crypto.iv) }, key, b64dec(l.payload));
+    const data = JSON.parse(new TextDecoder().decode(pt));
+    UL.set(l.id, { name: data.name || '', tracks: data.tracks || [], key });
+    return true;
+  } catch(e) { return false; }
+}
+async function relockList(l){
+  const u = UL.get(l.id); if (!u) return;
+  await encryptInto(l, u.key, { name: u.name, tracks: u.tracks });
+  l.locked = true; l.name = ''; l.tracks = [];
+  UL.delete(l.id);
+  if (S.play.listId === l.id && typeof stopPlayback === 'function') stopPlayback();
+  touchList(l); save(); renderLibrary();
+}
+async function promptUnlock(l){
+  const pw = prompt('「' + dispName(l) + '」のパスワード');
+  if (pw === null) return false;
+  const ok = await unlockList(l, pw);
+  if (!ok) { alert('パスワードが違います。'); return false; }
+  renderLibrary(); updatePbInfo();
+  return true;
+}
 
 /* ================= library UI ================= */
 function setView(listId){
@@ -311,12 +370,12 @@ function renderSide(){
     S.lists.filter(l => l.themeId === th.id).forEach(l => {
       const row = document.createElement('button');
       row.className = 'lrow' + (S.view.listId === l.id ? ' cur' : '');
-      const ln = document.createElement('span'); ln.className = 'ln'; ln.textContent = l.name;
+      const ln = document.createElement('span'); ln.className = 'ln'; ln.textContent = dispName(l);
       row.appendChild(ln);
       if (S.play.listId === l.id) { const pb = document.createElement('span'); pb.className = 'pb'; pb.textContent = '▶再生中'; row.appendChild(pb); }
-      const n = document.createElement('span'); n.className = 'n'; n.textContent = l.tracks.length;
+      const n = document.createElement('span'); n.className = 'n'; n.textContent = tracksAccessible(l) ? tracksOf(l).length : '🔒';
       row.appendChild(n);
-      row.onclick = () => setView(l.id);
+      row.onclick = async () => { setView(l.id); if (l.locked && !UL.has(l.id)) await promptUnlock(l); };
       box.appendChild(row);
     });
     side.appendChild(box);
@@ -336,7 +395,7 @@ function renderSelect(){
     if (!lists.length) return;
     const g = document.createElement('optgroup'); g.label = th.name;
     lists.forEach(l => {
-      const o = document.createElement('option'); o.value = l.id; o.textContent = l.name + '（' + l.tracks.length + '）';
+      const o = document.createElement('option'); o.value = l.id; o.textContent = dispName(l) + '（' + (tracksAccessible(l) ? tracksOf(l).length : '🔒') + '）';
       g.appendChild(o);
     });
     sel.appendChild(g);
@@ -347,10 +406,21 @@ function renderSelect(){
 function renderTracks(){
   const box = $('tracks'); box.innerHTML = '';
   const p = viewList();
-  $('plTitle').textContent = p ? p.name : '—';
+  $('plTitle').textContent = p ? dispName(p) : '—';
+  paintLockBtn(p);
   if (!p) { box.innerHTML = '<div class="empty">まだリストがありません。左のテーマの「＋」から最初の再生リストを作ってください。</div>'; return; }
-  if (!p.tracks.length) { box.innerHTML = '<div class="empty">このリストは空です。YouTubeのURLを貼って曲を追加してください（サイトのURLはリンクとして入ります）。URLをこの画面にドロップしても追加できます。</div>'; return; }
-  p.tracks.forEach((t, i) => {
+  if (p.locked && !UL.has(p.id)) {
+    box.innerHTML = '';
+    const d = document.createElement('div'); d.className = 'empty';
+    d.textContent = 'このリストはロックされています。';
+    const b = document.createElement('button'); b.className = 'btn small'; b.textContent = 'ロックを外す'; b.style.marginLeft = '10px';
+    b.onclick = () => promptUnlock(p);
+    d.appendChild(b); box.appendChild(d);
+    return;
+  }
+  const pTracks = tracksOf(p);
+  if (!pTracks.length) { box.innerHTML = '<div class="empty">このリストは空です。YouTubeのURLを貼って曲を追加してください（他のサイトのURLは「リンク集」に分かれます）。URLをこの画面にドロップしても追加できます。</div>'; return; }
+  pTracks.forEach((t, i) => {
     const row = document.createElement('div');
     const isCur = S.play.listId === p.id && S.play.trackId === t.id;
     row.className = 'track' + (isCur ? ' cur' : '');
@@ -378,7 +448,7 @@ function renderTracks(){
     }));
     ops.appendChild(mk('↑', '上へ', () => moveTrack(i, -1)));
     ops.appendChild(mk('↓', '下へ', () => moveTrack(i, 1)));
-    ops.appendChild(mk('✕', '削除', () => { p.tracks.splice(i, 1); touchList(p); save(); renderLibrary(); renderLinkWait(); }));
+    ops.appendChild(mk('✕', '削除', () => { pTracks.splice(i, 1); touchList(p); save(); renderLibrary(); renderLinkWait(); }));
     row.appendChild(img); row.appendChild(meta); row.appendChild(ops);
     row.onclick = () => { playTrack(p.id, t.id, true); if (t.type !== 'youtube') openLink(); };
     box.appendChild(row);
@@ -386,7 +456,7 @@ function renderTracks(){
 }
 function renderBackup(){
   const el = $('bkInfo');
-  const total = S.lists.reduce((a, l) => a + l.tracks.length, 0);
+  const total = S.lists.reduce((a, l) => a + tracksOf(l).length, 0);
   const lb = S.settings.lastBackupAt ? new Date(S.settings.lastBackupAt) : null;
   if (!lb) {
     el.textContent = total ? 'バックアップ：まだありません' : '';
@@ -400,8 +470,9 @@ function renderBackup(){
 function renderLibrary(){ renderSide(); renderSelect(); renderTracks(); renderBackup(); if (typeof renderLinkWait === 'function') renderLinkWait(); }
 function moveTrack(i, d){
   const p = viewList(); if (!p) return;
-  const j = i + d; if (j < 0 || j >= p.tracks.length) return;
-  const tmp = p.tracks[i]; p.tracks[i] = p.tracks[j]; p.tracks[j] = tmp;
+  const tr = tracksOf(p);
+  const j = i + d; if (j < 0 || j >= tr.length) return;
+  const tmp = tr[i]; tr[i] = tr[j]; tr[j] = tmp;
   touchList(p); save(); renderTracks();
 }
 function addList(themeId){
@@ -424,15 +495,49 @@ function deleteTheme(id){
   if (S.view.themeId === id) S.view.themeId = misc.id;
   save(); renderLibrary(); updatePbInfo();
 }
+function paintLockBtn(p){
+  const b = $('plLock'); if (!b) return;
+  if (!p) { b.style.display = 'none'; return; }
+  b.style.display = '';
+  b.textContent = !p.locked ? 'ロック' : (UL.has(p.id) ? 'ロックする' : 'ロックを外す');
+}
+$('plLock').onclick = async () => {
+  const p = viewList(); if (!p) return;
+  if (!p.locked) {
+    const pw = prompt('パスワードを設定してください。\n忘れると中身は戻せません。');
+    if (!pw) return;
+    const pw2 = prompt('確認のため、もう一度入力してください。');
+    if (pw2 !== pw) { alert('パスワードが一致しませんでした。'); return; }
+    const hint = prompt('ロック中に表示する目印（任意。例：作業用）', '');
+    if (hint === null) return;
+    await lockListNow(p, pw, hint.trim());
+  } else if (UL.has(p.id)) {
+    await relockList(p);
+  } else {
+    await promptUnlock(p);
+  }
+};
 $('plRename').onclick = () => {
   const p = viewList(); if (!p) return;
+  if (p.locked && !UL.has(p.id)) {
+    const hint = prompt('ロック中に表示する目印', p.hint || '');
+    if (hint !== null) { p.hint = hint.trim(); save(); renderLibrary(); }
+    return;
+  }
+  if (p.locked && UL.has(p.id)) {
+    const u = UL.get(p.id);
+    const name = prompt('リストの名前', u.name);
+    if (name && name.trim()) { u.name = name.trim(); touchList(p); save(); renderLibrary(); updatePbInfo(); }
+    return;
+  }
   const name = prompt('リストの名前', p.name);
   if (name && name.trim()) { p.name = name.trim(); touchList(p); save(); renderLibrary(); updatePbInfo(); }
 };
 $('plDelete').onclick = () => {
   const p = viewList(); if (!p) return;
-  if (!confirm('リスト「' + p.name + '」を削除しますか？')) return;
+  if (!confirm('リスト「' + dispName(p) + '」を削除しますか？')) return;
   const wasPlaying = S.play.listId === p.id;
+  UL.delete(p.id);
   S.lists = S.lists.filter(x => x.id !== p.id);
   const next = S.lists[0] || null;
   S.view.listId = next ? next.id : null; S.view.themeId = next ? next.themeId : (S.themes[0] ? S.themes[0].id : null);
@@ -461,18 +566,37 @@ async function fetchMeta(vid){
 }
 async function addTrackTo(list, vid){
   const meta = await fetchMeta(vid);
-  list.tracks.push(mkTrack(vid, meta.title, meta.author));
+  tracksOf(list).push(mkTrack(vid, meta.title, meta.author));
   touchList(list); save(); renderLibrary();
 }
-/* add from arbitrary text: a YouTube URL becomes a youtube track, any other http(s) URL becomes a link track */
+/* links are kept apart: each theme gets one links list, created on demand */
+function linkListFor(themeId){
+  let l = S.lists.find(x => x.themeId === themeId && x.kind === 'links');
+  if (!l) { l = mkList(themeId, 'リンク集', []); l.kind = 'links'; S.lists.push(l); }
+  return l;
+}
+function normalListFor(themeId){
+  let l = S.lists.find(x => x.themeId === themeId && x.kind !== 'links' && tracksAccessible(x));
+  if (!l) { l = mkList(themeId, 'マイリスト', []); S.lists.push(l); }
+  return l;
+}
+/* add from arbitrary text: YouTube goes to a normal list, every other URL goes to the theme's links list */
 async function addFromText(list, text){
   const vid = parseVideoId(text);
-  if (vid) { await addTrackTo(list, vid); return 'youtube'; }
+  if (vid) {
+    const target = (list.kind === 'links' || !tracksAccessible(list)) ? normalListFor(list.themeId) : list;
+    await addTrackTo(target, vid);
+    if (target.id !== list.id) setView(target.id);
+    return 'youtube';
+  }
   const s = (text || '').trim();
   if (/^https?:\/\/\S+$/.test(s)) {
     const det = detectSite(s) || { type: 'link', site: 'LINK' };
-    list.tracks.push(mkTypedTrack(s, det));
-    touchList(list); save(); renderLibrary();
+    const target = linkListFor(list.themeId);
+    if (!tracksAccessible(target)) return 'locked';
+    tracksOf(target).push(mkTypedTrack(s, det));
+    touchList(target); save();
+    if (target.id !== list.id) setView(target.id); else renderLibrary();
     return det.type;
   }
   return null;
@@ -488,6 +612,7 @@ $('btnAdd').onclick = async () => {
   if (!p) { showErr('先にリストを作ってください。'); return; }
   const kind = await addFromText(p, $('urlInput').value);
   if (!kind) { showErr('URLとして読み取れませんでした。YouTubeのURLか、サイトのURLを貼ってください。'); return; }
+  if (kind === 'locked') { showErr('リンク集がロック中です。先にロックを外してください。'); return; }
   $('urlInput').value = '';
 };
 $('urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnAdd').click(); });
@@ -503,8 +628,8 @@ async function checkClipboard(){
     if (!vid && !/^https?:\/\/\S+$/.test(text)) return;
     const p = viewList();
     if (!p) return;
-    if (vid && p.tracks.some(t => t.videoId === vid)) return;
-    if (!vid && p.tracks.some(t => t.url === text)) return;
+    if (vid && tracksOf(p).some(t => t.videoId === vid)) return;
+    if (!vid && S.lists.some(l => tracksOf(l).some(t => t.url === text))) return;
     clipOfferedFor = text; clipText = text;
     $('clipBar').classList.add('open');
     if (vid) {
@@ -573,7 +698,7 @@ $('fileImport').addEventListener('change', async () => {
     if (!confirm('今のライブラリを、このファイルの内容で置き換えますか？')) return;
     S = next; stopPlayback(); save(); renderLibrary();
     const first = viewList();
-    if (first && first.tracks[0]) playTrack(first.id, first.tracks[0].id, false);
+    if (first && tracksOf(first)[0]) playTrack(first.id, tracksOf(first)[0].id, false);
   } catch(e) { alert('ファイルを読み込めませんでした。'); }
 });
 
@@ -627,7 +752,7 @@ function loadVid(vid, title, opts){
 }
 function playTrack(listId, trackId, autoplay){
   const l = listById(listId); if (!l) return;
-  const t = l.tracks.find(x => x.id === trackId); if (!t) return;
+  const t = tracksOf(l).find(x => x.id === trackId); if (!t) return;
   S.play.listId = l.id; S.play.trackId = t.id; save();
   showMsg('');
   if (t.type !== 'youtube') { parkLink(l, t); renderLibrary(); return; }
@@ -667,41 +792,43 @@ function togglePlay(){
   const t = playTrackObj();
   if (!t) {
     const l = playList() || viewList();
-    if (l && l.tracks.length) playTrack(l.id, l.tracks[0].id, true);
+    if (l && tracksOf(l).length) playTrack(l.id, tracksOf(l)[0].id, true);
     return;
   }
   if (P.state === 1) cmd('pauseVideo'); else if (NP.vid) cmd('playVideo');
 }
 function step(d){
-  const l = playList(); if (!l || !l.tracks.length) return;
+  const l = playList(); if (!l) return;
+  const lt = tracksOf(l); if (!lt.length) return;
   P.parked = false; renderLinkWait();
-  const i = l.tracks.findIndex(x => x.id === S.play.trackId);
-  if (i < 0) { playTrack(l.id, l.tracks[0].id, true); return; }  /* current track was deleted: restart from the top */
+  const i = lt.findIndex(x => x.id === S.play.trackId);
+  if (i < 0) { playTrack(l.id, lt[0].id, true); return; }  /* current track was deleted: restart from the top */
   let j;
-  if (S.shuffle && l.tracks.length > 1) {
-    do { j = Math.floor(Math.random() * l.tracks.length); } while (j === i);
+  if (S.shuffle && lt.length > 1) {
+    do { j = Math.floor(Math.random() * lt.length); } while (j === i);
   } else {
     j = i + d;
-    if (j >= l.tracks.length) { if (S.repeat === 'off' && d > 0) return; j = 0; }
-    if (j < 0) j = l.tracks.length - 1;
+    if (j >= lt.length) { if (S.repeat === 'off' && d > 0) return; j = 0; }
+    if (j < 0) j = lt.length - 1;
   }
   /* with the skip-links setting on, step over non-YouTube tracks (unless the list has no YouTube track) */
-  if (S.settings.skipLinks && l.tracks.some(t => t.type === 'youtube')) {
+  if (S.settings.skipLinks && lt.some(t => t.type === 'youtube')) {
     let guard = 0;
-    while (l.tracks[j].type !== 'youtube' && guard++ < l.tracks.length) {
+    while (lt[j].type !== 'youtube' && guard++ < lt.length) {
       j += d;
-      if (j >= l.tracks.length) j = 0;
-      if (j < 0) j = l.tracks.length - 1;
+      if (j >= lt.length) j = 0;
+      if (j < 0) j = lt.length - 1;
     }
   }
-  playTrack(l.id, l.tracks[j].id, true);
+  playTrack(l.id, lt[j].id, true);
 }
 function onEnded(){
   if (S.repeat === 'one') { cmd('seekTo', [0, true]); cmd('playVideo'); return; }
   const l = playList(); if (!l) return;
-  const i = l.tracks.findIndex(x => x.id === S.play.trackId);
-  if (i < 0) { if (l.tracks.length) playTrack(l.id, l.tracks[0].id, true); return; }
-  if (S.repeat === 'off' && i >= l.tracks.length - 1 && !S.shuffle) { updatePlayIcon(); return; }
+  const lt = tracksOf(l);
+  const i = lt.findIndex(x => x.id === S.play.trackId);
+  if (i < 0) { if (lt.length) playTrack(l.id, lt[0].id, true); return; }
+  if (S.repeat === 'off' && i >= lt.length - 1 && !S.shuffle) { updatePlayIcon(); return; }
   step(1);
 }
 window.addEventListener('message', e => {
@@ -751,8 +878,9 @@ function updatePbInfo(){
   const l = playList();
   if (!l) { $('pbInfo').textContent = '再生中：—'; return; }
   const th = themeById(l.themeId);
-  const i = l.tracks.findIndex(x => x.id === S.play.trackId);
-  $('pbInfo').textContent = '再生中：' + (th ? th.name + '／' : '') + l.name + (i >= 0 ? ' ・ ' + (i + 1) + '/' + l.tracks.length : '');
+  const lt = tracksOf(l);
+  const i = lt.findIndex(x => x.id === S.play.trackId);
+  $('pbInfo').textContent = '再生中：' + (th ? th.name + '／' : '') + dispName(l) + (i >= 0 ? ' ・ ' + (i + 1) + '/' + lt.length : '');
 }
 function updatePlayIcon(){
   const playing = P.state === 1 || P.state === 3;
@@ -807,7 +935,7 @@ function init(){
   if (S.play.listId && !playList()) { S.play.listId = null; S.play.trackId = null; }
   paintRepeat(); paintShuffle(); paintPin(); paintSkipLink();
   renderLibrary();
-  const t = playTrackObj() || (() => { const l = playList() || viewList(); return l && l.tracks[0] ? { listId: l.id, track: l.tracks[0] } : null; })();
+  const t = playTrackObj() || (() => { const l = playList() || viewList(); return l && tracksOf(l)[0] ? { listId: l.id, track: tracksOf(l)[0] } : null; })();
   if (t) {
     const track = t.track || t;
     const list = t.track ? listById(t.listId) : playList();
