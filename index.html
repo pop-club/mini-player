@@ -197,6 +197,8 @@
   .morgtitle{font-weight:700;font-size:16px;flex:1}
   .morgsel{padding:10px 12px 0;display:flex;gap:8px;align-items:flex-start}
   .morgbody{flex:1;overflow-y:auto;padding:10px 12px}
+  .orgpanehead{display:flex;gap:8px;align-items:flex-start}
+  .orgpanehead .listdd{flex:1;min-width:0}
   .morgbar{display:flex;align-items:center;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:#141419}
   .morgcount{flex:1;color:var(--dim);font-size:13px}
   .track.msel{cursor:pointer}
@@ -381,9 +383,6 @@
         <div class="plhead">
           <div class="name" id="plTitle">—</div>
           <div class="sp">
-            <button class="iconbtn" id="plLock">ロック</button>
-            <button class="iconbtn" id="plRename">名前変更</button>
-            <button class="iconbtn danger" id="plDelete">削除</button>
           </div>
         </div>
         <div class="clipbar" id="clipBar">
@@ -840,7 +839,21 @@ function renderOrgPane(el, v){
   const menu = document.createElement('div'); menu.className = 'ddmenu';
   btn.onclick = e => { e.stopPropagation(); const was = menu.classList.contains('open'); closeDd(); if (!was) { fillOrgMenu(menu, v, sel => { Object.assign(v, sel); renderOrg(); }); menu.classList.add('open'); } };
   dd.appendChild(btn); dd.appendChild(menu);
-  el.appendChild(dd);
+  const phead = document.createElement('div'); phead.className = 'orgpanehead';
+  phead.appendChild(dd);
+  const mb = document.createElement('button'); mb.className = 'btn ghost small'; mb.textContent = '⋯'; mb.title = '編集';
+  mb.onclick = () => {
+    if (v.mode === 'theme') {
+      const t2 = themeById(v.themeId); if (!t2) return;
+      const items = [{ label: 'テーマ名を変更', fn: () => { renameTheme(t2.id); renderOrg(); } }];
+      if (!t2.system) items.push({ label: 'テーマを削除（再生リストは未分類へ）', danger: true, fn: () => { deleteTheme(t2.id); renderOrg(); } });
+      openMenu(t2.name, items);
+    } else {
+      const p2 = listById(v.listId); if (p2) manageListMenu(p2, renderOrg);
+    }
+  };
+  phead.appendChild(mb);
+  el.appendChild(phead);
   const box = document.createElement('div'); box.className = 'orgtracks';
   const onPlay = (l, t) => () => { playTrack(l.id, t.id, true); if (t.type !== 'youtube') openLink(); };
   const renderListInto = l => {
@@ -994,8 +1007,6 @@ function renderSide(){
       const b = document.createElement('button'); b.className = 'iconbtn sm'; b.textContent = label; b.title = title;
       b.onclick = e => { e.stopPropagation(); fn(); }; return b;
     };
-    head.appendChild(mk('＋', 'このテーマに再生リストを追加', () => addList(th.id)));
-    head.appendChild(mk('⋯', 'テーマの操作', () => openThemeMenu(th.id)));
     box.appendChild(head);
     S.lists.filter(l => l.themeId === th.id).forEach(l => {
       const row = document.createElement('button');
@@ -1010,13 +1021,6 @@ function renderSide(){
     });
     side.appendChild(box);
   });
-  const at = document.createElement('button');
-  at.className = 'addtheme'; at.textContent = '＋ テーマを追加';
-  at.onclick = () => {
-    const name = prompt('テーマの名前');
-    if (name && name.trim()) { const th = mkTheme(name.trim()); S.themes.push(th); save(); renderLibrary(); }
-  };
-  side.appendChild(at);
   const bk = document.createElement('div');
   bk.className = 'bk'; bk.id = 'bkInfo';
   side.appendChild(bk);
@@ -1038,10 +1042,6 @@ function renderSelect(){
     t.appendChild(fd);
     const nm = document.createElement('span'); nm.className = 'ddname'; nm.textContent = th.name;
     t.appendChild(nm);
-    const dots = document.createElement('span'); dots.className = 'ddcar'; dots.textContent = '⋯';
-    dots.title = 'テーマの操作';
-    dots.onclick = e => { e.stopPropagation(); closeDd(); openThemeMenu(th.id); };
-    t.appendChild(dots);
     t.onclick = () => { closeDd(); setThemeView(th.id); };
     menu.appendChild(t);
     if (closed) return;
@@ -1163,9 +1163,6 @@ function buildTrackRow(l, t, i, onPlay, editable){
 }
 function paintPlhead(mode, p){
   const themeMode = mode === 'theme';
-  $('plLock').style.display = themeMode ? 'none' : '';
-  $('plRename').style.display = themeMode ? 'none' : '';
-  $('plDelete').style.display = themeMode ? 'none' : '';
   if (!themeMode) paintLockBtn(p);
 }
 let SEARCHQ = '';
@@ -1289,13 +1286,76 @@ function deleteTheme(id){
     movedIds.forEach(lid => { const l = listById(lid); if (l) { l.themeId = id; touchList(l); } });
   });
 }
+function renameListFlow(p, refresh){
+  if (p.locked && !UL.has(p.id)) {
+    const hint = prompt('ロック中に表示する目印', p.hint || '');
+    if (hint !== null) { p.hint = hint.trim(); save(); renderLibrary(); refresh(); }
+    return;
+  }
+  if (p.locked && UL.has(p.id)) {
+    const u = UL.get(p.id);
+    const name = prompt('再生リストの名前', u.name);
+    if (name && name.trim()) { u.name = name.trim(); touchList(p); save(); renderLibrary(); updatePbInfo(); refresh(); }
+    return;
+  }
+  const name = prompt('再生リストの名前', p.name);
+  if (name && name.trim()) { p.name = name.trim(); touchList(p); save(); renderLibrary(); updatePbInfo(); refresh(); }
+}
+async function lockFlow(p, refresh){
+  if (!p.locked) {
+    const pw = prompt('パスワードを設定してください。\n忘れると中身は戻せません。');
+    if (!pw) return;
+    const pw2 = prompt('確認のため、もう一度入力してください。');
+    if (pw2 !== pw) { alert('パスワードが一致しませんでした。'); return; }
+    const hint = prompt('ロック中に表示する目印（任意。例：作業用）', '');
+    if (hint === null) return;
+    await lockListNow(p, pw, hint.trim());
+  } else if (UL.has(p.id)) {
+    await relockList(p);
+  } else {
+    await promptUnlock(p);
+  }
+  renderLibrary(); refresh();
+}
+function deleteListFlow(p, refresh){
+  const nTracks = tracksAccessible(p) ? tracksOf(p).length : 0;
+  if (!confirm('再生リスト「' + dispName(p) + '」を削除しますか？' + (nTracks ? '中の曲（' + nTracks + '曲）も消えます。' : ''))) return;
+  const wasPlaying = S.play.listId === p.id;
+  const idx = S.lists.findIndex(x => x.id === p.id);
+  const uEntry = UL.get(p.id) || null;
+  const label = dispName(p);
+  UL.delete(p.id);
+  S.lists = S.lists.filter(x => x.id !== p.id);
+  const next = S.lists[0] || null;
+  if (S.view.listId === p.id) { S.view.listId = next ? next.id : null; S.view.themeId = next ? next.themeId : (S.themes[0] ? S.themes[0].id : null); }
+  if (MORG.listId === p.id) { MORG.listId = next ? next.id : null; MORG.sel.clear(); MORG.mode = 'pick'; }
+  if (typeof ORG !== 'undefined' && ORG) ['left', 'right'].forEach(k => { if (ORG[k].listId === p.id) ORG[k].listId = next ? next.id : null; });
+  if (wasPlaying) stopPlayback();
+  save(); renderLibrary(); refresh();
+  showUndo('再生リスト「' + label + '」を削除しました', () => {
+    S.lists.splice(Math.min(idx, S.lists.length), 0, p);
+    if (uEntry) UL.set(p.id, uEntry);
+    refresh();
+  });
+}
+function manageListMenu(p, refresh){
+  const th = themeById(p.themeId);
+  const items = [
+    { label: 'リスト名を変更', fn: () => renameListFlow(p, refresh) },
+    { label: !p.locked ? 'ロックする' : (UL.has(p.id) ? 'ロックし直す' : 'ロックを外す'), fn: () => lockFlow(p, refresh) },
+    { label: 'テーマ名を変更', fn: () => { if (th) { renameTheme(th.id); refresh(); } } },
+    { label: 'リストを削除', danger: true, fn: () => deleteListFlow(p, refresh) },
+  ];
+  if (th && !th.system) items.push({ label: 'テーマを削除（再生リストは未分類へ）', danger: true, fn: () => { deleteTheme(th.id); refresh(); } });
+  openMenu(dispName(p), items);
+}
 function paintLockBtn(p){
   const b = $('plLock'); if (!b) return;
   if (!p) { b.style.display = 'none'; return; }
   b.style.display = '';
   b.textContent = !p.locked ? 'ロック' : (UL.has(p.id) ? 'ロックする' : 'ロックを外す');
 }
-$('plLock').onclick = async () => {
+if ($('plLock')) $('plLock').onclick = async () => {
   const p = viewList(); if (!p) return;
   if (!p.locked) {
     const pw = prompt('パスワードを設定してください。\n忘れると中身は戻せません。');
@@ -1311,7 +1371,7 @@ $('plLock').onclick = async () => {
     await promptUnlock(p);
   }
 };
-$('plRename').onclick = () => {
+if ($('plRename')) $('plRename').onclick = () => {
   const p = viewList(); if (!p) return;
   if (p.locked && !UL.has(p.id)) {
     const hint = prompt('ロック中に表示する目印', p.hint || '');
@@ -1327,7 +1387,7 @@ $('plRename').onclick = () => {
   const name = prompt('再生リストの名前', p.name);
   if (name && name.trim()) { p.name = name.trim(); touchList(p); save(); renderLibrary(); updatePbInfo(); }
 };
-$('plDelete').onclick = () => {
+if ($('plDelete')) $('plDelete').onclick = () => {
   const p = viewList(); if (!p) return;
   const nTracks = tracksAccessible(p) ? tracksOf(p).length : 0;
   if (!confirm('再生リスト「' + dispName(p) + '」を削除しますか？' + (nTracks ? '中の曲（' + nTracks + '曲）も消えます。' : ''))) return;
@@ -1629,54 +1689,7 @@ function batchApply(dst){
 $('tabOrg').onclick = openMOrg;
 $('mOrgClose').onclick = closeMOrg;
 $('mOrgSelBtn').onclick = () => { fillMOrgMenu(); $('mOrgMenu').classList.toggle('open'); };
-function morgRenameList(){
-  const p = morgList(); if (!p) return;
-  if (p.locked && !UL.has(p.id)) {
-    const hint = prompt('ロック中に表示する目印', p.hint || '');
-    if (hint !== null) { p.hint = hint.trim(); save(); renderLibrary(); renderMOrg(); }
-    return;
-  }
-  if (p.locked && UL.has(p.id)) {
-    const u = UL.get(p.id);
-    const name = prompt('再生リストの名前', u.name);
-    if (name && name.trim()) { u.name = name.trim(); touchList(p); save(); renderLibrary(); renderMOrg(); }
-    return;
-  }
-  const name = prompt('再生リストの名前', p.name);
-  if (name && name.trim()) { p.name = name.trim(); touchList(p); save(); renderLibrary(); renderMOrg(); }
-}
-function morgDeleteList(){
-  const p = morgList(); if (!p) return;
-  const nTracks = tracksAccessible(p) ? tracksOf(p).length : 0;
-  if (!confirm('再生リスト「' + dispName(p) + '」を削除しますか？' + (nTracks ? '中の曲（' + nTracks + '曲）も消えます。' : ''))) return;
-  const wasPlaying = S.play.listId === p.id;
-  const idx = S.lists.findIndex(x => x.id === p.id);
-  const uEntry = UL.get(p.id) || null;
-  const label = dispName(p);
-  UL.delete(p.id);
-  S.lists = S.lists.filter(x => x.id !== p.id);
-  const next = S.lists[0] || null;
-  S.view.listId = next ? next.id : null; S.view.themeId = next ? next.themeId : (S.themes[0] ? S.themes[0].id : null);
-  if (wasPlaying) stopPlayback();
-  MORG.listId = next ? next.id : null; MORG.sel.clear(); MORG.mode = 'pick';
-  save(); renderLibrary(); renderMOrg();
-  showUndo('再生リスト「' + label + '」を削除しました', () => {
-    S.lists.splice(Math.min(idx, S.lists.length), 0, p);
-    if (uEntry) UL.set(p.id, uEntry);
-    MORG.listId = p.id; renderMOrg();
-  });
-}
-$('mOrgManage').onclick = () => {
-  const p = morgList(); if (!p) return;
-  const th = themeById(p.themeId);
-  const items = [
-    { label: 'リスト名を変更', fn: morgRenameList },
-    { label: 'テーマ名を変更', fn: () => { if (th) { renameTheme(th.id); renderMOrg(); } } },
-    { label: 'リストを削除', danger: true, fn: morgDeleteList },
-  ];
-  if (th && !th.system) items.push({ label: 'テーマを削除（再生リストは未分類へ）', danger: true, fn: () => { deleteTheme(th.id); renderMOrg(); } });
-  openMenu(dispName(p), items);
-};
+$('mOrgManage').onclick = () => { const p = morgList(); if (p) manageListMenu(p, renderMOrg); };
 $('mOrgMove').onclick = () => { if (MORG.sel.size) { MORG.mode = 'dest-move'; renderMOrg(); } };
 $('mOrgCopy').onclick = () => { if (MORG.sel.size) { MORG.mode = 'dest-copy'; renderMOrg(); } };
 $('mOrgDel').onclick = () => {
