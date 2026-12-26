@@ -48,6 +48,11 @@
   .vol input[type=range]{width:84px;accent-color:var(--lcd)}
   .msg{display:none;margin-top:8px;font-size:12.5px;color:var(--warn);line-height:1.6}
   .msg a{color:#ffd9a0}
+  .linkwait{display:none;align-items:center;gap:8px;margin-top:8px;background:#2b2413;border:1px solid #57451a;border-radius:8px;padding:8px 10px;font-size:12.5px}
+  .linkwait.open{display:flex}
+  .linkwait .lt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .track .linkthumb{width:96px;height:54px;border-radius:7px;background:#101014;border:1px solid var(--line);color:var(--dim);display:flex;align-items:center;justify-content:center;font-size:11px;letter-spacing:.14em;flex:none}
+  @media (max-width:640px){.track .linkthumb{width:80px;height:45px}}
   /* library */
   .library{background:var(--panel);border:1px solid #000;border-radius:10px;padding:14px}
   .libhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
@@ -131,11 +136,17 @@
       <button class="dbtn" id="btnNext" title="次へ"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
       <button class="dbtn" id="btnRepeat" title="リピート"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
       <button class="dbtn" id="btnShuffle" title="シャッフル"><svg viewBox="0 0 24 24"><path d="M10.6 9.5 12 8.1 8.9 5H4v2h4.1l2.5 2.5zm3.8 5L12 12.1l-1.4 1.4 2.4 2.4-1.6 1.6H4v2h8.1l3.2-3.2 2.6 2.6H22v-2h-2.6l-5-5zM22 5h-4.1l-1.9 1.9 1.4 1.4L19 6.7V9h3V5z" transform="scale(0.92)"/></svg></button>
+      <button class="tbtn" id="btnSkipLink" title="自動送りでリンク型を飛ばす">リンク</button>
       <button class="tbtn" id="btnPin" title="スクロールしても動画を上に残す">固定</button>
       <div class="vol"><span>音量</span><input type="range" id="vol" min="0" max="100" value="80"></div>
       <button class="tbtn" id="btnBar" title="バーだけの形にする">バー</button>
     </div>
     <div class="msg" id="msg"></div>
+    <div class="linkwait" id="linkWait">
+      <span class="lt" id="linkWaitText"></span>
+      <button class="btn small" id="btnLinkOpen">開く</button>
+      <button class="btn ghost small" id="btnLinkNext">次へ</button>
+    </div>
   </div>
   <section class="library">
     <div class="libhead">
@@ -190,6 +201,11 @@ const nowIso = () => new Date().toISOString();
 function mkTrack(vid, title, author){
   return { id: uid(), type: 'youtube', title: title || '', url: 'https://www.youtube.com/watch?v=' + vid,
     videoId: vid, author: author || '', duration: null, addedAt: nowIso(), notes: '', tags: [], meta: {} };
+}
+function mkLinkTrack(url){
+  let host = url;
+  try { host = new URL(url).hostname; } catch(e) {}
+  return { id: uid(), type: 'link', title: url, url, videoId: null, author: host, duration: null, addedAt: nowIso(), notes: '', tags: [], meta: {} };
 }
 function mkList(themeId, name, tracks){
   return { id: uid(), themeId, name, createdAt: nowIso(), updatedAt: nowIso(), locked: false, hint: '', crypto: null, tracks: tracks || [] };
@@ -308,14 +324,20 @@ function renderTracks(){
   const p = viewList();
   $('plTitle').textContent = p ? p.name : '—';
   if (!p) { box.innerHTML = '<div class="empty">まだリストがありません。左のテーマの「＋」から最初の再生リストを作ってください。</div>'; return; }
-  if (!p.tracks.length) { box.innerHTML = '<div class="empty">このリストは空です。YouTubeのURLを貼って曲を追加してください。URLをこの画面にドロップしても追加できます。</div>'; return; }
+  if (!p.tracks.length) { box.innerHTML = '<div class="empty">このリストは空です。YouTubeのURLを貼って曲を追加してください（サイトのURLはリンクとして入ります）。URLをこの画面にドロップしても追加できます。</div>'; return; }
   p.tracks.forEach((t, i) => {
     const row = document.createElement('div');
     const isCur = S.play.listId === p.id && S.play.trackId === t.id;
     row.className = 'track' + (isCur ? ' cur' : '');
-    const img = document.createElement('img');
-    img.src = 'https://i.ytimg.com/vi/' + t.videoId + '/hqdefault.jpg';
-    img.alt = '';
+    let img;
+    if (t.type === 'link') {
+      img = document.createElement('div');
+      img.className = 'linkthumb'; img.textContent = 'LINK';
+    } else {
+      img = document.createElement('img');
+      img.src = 'https://i.ytimg.com/vi/' + t.videoId + '/hqdefault.jpg';
+      img.alt = '';
+    }
     const meta = document.createElement('div'); meta.className = 'meta';
     const tt = document.createElement('div'); tt.className = 't'; tt.textContent = t.title;
     const aa = document.createElement('div'); aa.className = 'a'; aa.textContent = t.author || '';
@@ -325,11 +347,15 @@ function renderTracks(){
       const b = document.createElement('button'); b.className = 'iconbtn'; b.textContent = label; b.title = title;
       b.onclick = e => { e.stopPropagation(); fn(); }; return b;
     };
+    if (t.type === 'link') ops.appendChild(mk('✎', 'タイトルを直す', () => {
+      const name = prompt('タイトル', t.title);
+      if (name && name.trim()) { t.title = name.trim(); touchList(p); save(); renderLibrary(); }
+    }));
     ops.appendChild(mk('↑', '上へ', () => moveTrack(i, -1)));
     ops.appendChild(mk('↓', '下へ', () => moveTrack(i, 1)));
-    ops.appendChild(mk('✕', '削除', () => { p.tracks.splice(i, 1); touchList(p); save(); renderLibrary(); }));
+    ops.appendChild(mk('✕', '削除', () => { p.tracks.splice(i, 1); touchList(p); save(); renderLibrary(); renderLinkWait(); }));
     row.appendChild(img); row.appendChild(meta); row.appendChild(ops);
-    row.onclick = () => playTrack(p.id, t.id, true);
+    row.onclick = () => { playTrack(p.id, t.id, true); if (t.type === 'link') openLink(); };
     box.appendChild(row);
   });
 }
@@ -346,7 +372,7 @@ function renderBackup(){
   el.textContent = '最終バックアップ：' + (days <= 0 ? '今日' : days + '日前');
   el.className = 'bk' + (days >= 7 && total ? ' warn' : '');
 }
-function renderLibrary(){ renderSide(); renderSelect(); renderTracks(); renderBackup(); }
+function renderLibrary(){ renderSide(); renderSelect(); renderTracks(); renderBackup(); if (typeof renderLinkWait === 'function') renderLinkWait(); }
 function moveTrack(i, d){
   const p = viewList(); if (!p) return;
   const j = i + d; if (j < 0 || j >= p.tracks.length) return;
@@ -413,6 +439,18 @@ async function addTrackTo(list, vid){
   list.tracks.push(mkTrack(vid, meta.title, meta.author));
   touchList(list); save(); renderLibrary();
 }
+/* add from arbitrary text: a YouTube URL becomes a youtube track, any other http(s) URL becomes a link track */
+async function addFromText(list, text){
+  const vid = parseVideoId(text);
+  if (vid) { await addTrackTo(list, vid); return 'youtube'; }
+  const s = (text || '').trim();
+  if (/^https?:\/\/\S+$/.test(s)) {
+    list.tracks.push(mkLinkTrack(s));
+    touchList(list); save(); renderLibrary();
+    return 'link';
+  }
+  return null;
+}
 function showErr(text){
   const err = $('addErr');
   if (!text) { err.style.display = 'none'; return; }
@@ -422,55 +460,57 @@ $('btnAdd').onclick = async () => {
   showErr('');
   const p = viewList();
   if (!p) { showErr('先にリストを作ってください。'); return; }
-  const vid = parseVideoId($('urlInput').value);
-  if (!vid) { showErr('YouTubeのURLとして読み取れませんでした。'); return; }
+  const kind = await addFromText(p, $('urlInput').value);
+  if (!kind) { showErr('URLとして読み取れませんでした。YouTubeのURLか、サイトのURLを貼ってください。'); return; }
   $('urlInput').value = '';
-  await addTrackTo(p, vid);
 };
 $('urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnAdd').click(); });
 
 /* clipboard shortcut: if the clipboard holds a YouTube URL, offer one-tap add */
-let clipVid = null, clipOfferedFor = null;
+let clipText = null, clipOfferedFor = null;
 async function checkClipboard(){
   try {
     if (!navigator.clipboard || !navigator.clipboard.readText) return;
-    const text = await navigator.clipboard.readText();
+    const text = (await navigator.clipboard.readText() || '').trim();
+    if (!text || text === clipOfferedFor) return;
     const vid = parseVideoId(text);
-    if (!vid || vid === clipOfferedFor) return;
+    if (!vid && !/^https?:\/\/\S+$/.test(text)) return;
     const p = viewList();
-    if (p && p.tracks.some(t => t.videoId === vid)) return;
-    clipOfferedFor = vid; clipVid = vid;
-    $('clipText').textContent = 'クリップボードの動画を追加しますか？（読み取り中…）';
+    if (!p) return;
+    if (vid && p.tracks.some(t => t.videoId === vid)) return;
+    if (!vid && p.tracks.some(t => t.url === text)) return;
+    clipOfferedFor = text; clipText = text;
     $('clipBar').classList.add('open');
-    const meta = await fetchMeta(vid);
-    if (clipVid === vid) $('clipText').textContent = '追加：' + meta.title;
+    if (vid) {
+      $('clipText').textContent = 'クリップボードの動画を追加しますか？（読み取り中…）';
+      const meta = await fetchMeta(vid);
+      if (clipText === text) $('clipText').textContent = '追加：' + meta.title;
+    } else {
+      $('clipText').textContent = '追加（リンク）：' + text;
+    }
   } catch(e) {}
 }
 $('clipAdd').onclick = async () => {
-  const p = viewList(); const vid = clipVid;
-  $('clipBar').classList.remove('open'); clipVid = null;
-  if (p && vid) await addTrackTo(p, vid);
+  const p = viewList(); const text = clipText;
+  $('clipBar').classList.remove('open'); clipText = null;
+  if (p && text) await addFromText(p, text);
 };
-$('clipClose').onclick = () => { $('clipBar').classList.remove('open'); clipVid = null; };
+$('clipClose').onclick = () => { $('clipBar').classList.remove('open'); clipText = null; };
 window.addEventListener('focus', checkClipboard);
 document.addEventListener('paste', async e => {
   const tag = (e.target && e.target.tagName) || '';
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
   const text = (e.clipboardData || window.clipboardData).getData('text');
-  const vid = parseVideoId(text);
-  if (!vid) return;
   const p = viewList(); if (!p) return;
-  e.preventDefault();
-  await addTrackTo(p, vid);
+  const kind = await addFromText(p, text);
+  if (kind) e.preventDefault();
 });
 document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', async e => {
   e.preventDefault();
   const text = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
-  const vid = parseVideoId(text);
-  if (!vid) return;
   const p = viewList(); if (!p) return;
-  await addTrackTo(p, vid);
+  await addFromText(p, text);
 });
 
 /* ================= JSON export / import ================= */
@@ -522,7 +562,7 @@ frame.referrerPolicy = 'strict-origin-when-cross-origin';
 frame.allowFullscreen = true;
 stage.appendChild(frame);
 
-let P = { ready:false, state:-1, time:0, dur:0, loadTimer:null, errorTimer:null };
+let P = { ready:false, state:-1, time:0, dur:0, loadTimer:null, errorTimer:null, parked:false };
 let NP = { vid:null, title:'' };   /* now-playing runtime copy: survives deletion of the track */
 let ERRORS = 0;
 
@@ -563,17 +603,40 @@ function playTrack(listId, trackId, autoplay){
   const t = l.tracks.find(x => x.id === trackId); if (!t) return;
   S.play.listId = l.id; S.play.trackId = t.id; save();
   showMsg('');
+  if (t.type === 'link') { parkLink(l, t); renderLibrary(); return; }
+  P.parked = false;
   loadVid(t.videoId, t.title, { autoplay: !!autoplay });
-  renderLibrary();
+  renderLibrary(); renderLinkWait();
 }
+/* link tracks: playback parks here and waits for the user to open the companion window */
+function parkLink(l, t){
+  P.parked = true;
+  NP = { vid: null, title: t.title };
+  cmd('pauseVideo');
+  P.time = 0; P.dur = 0;
+  updateLcd(); updatePlayIcon(); updatePbInfo(); renderLinkWait();
+}
+function openLink(){
+  const t = playTrackObj();
+  if (t && t.type === 'link') window.open(t.url, 'miniplayer-viewer');
+}
+function renderLinkWait(){
+  const t = playTrackObj();
+  const show = !!P.parked && !!t && t.type === 'link';
+  $('linkWait').classList.toggle('open', show);
+  if (show) $('linkWaitText').textContent = 'リンク：' + t.title;
+}
+$('btnLinkOpen').onclick = openLink;
+$('btnLinkNext').onclick = () => { P.parked = false; renderLinkWait(); step(1); };
 function stopPlayback(){
   S.play.listId = null; S.play.trackId = null;
   NP = { vid: null, title: '' };
-  P.ready = false; P.state = -1; P.time = 0; P.dur = 0;
+  P.ready = false; P.state = -1; P.time = 0; P.dur = 0; P.parked = false;
   frame.src = 'about:blank';
-  updateLcd(); updatePlayIcon(); updatePbInfo();
+  updateLcd(); updatePlayIcon(); updatePbInfo(); renderLinkWait();
 }
 function togglePlay(){
+  if (P.parked) { openLink(); return; }
   const t = playTrackObj();
   if (!t) {
     const l = playList() || viewList();
@@ -584,6 +647,7 @@ function togglePlay(){
 }
 function step(d){
   const l = playList(); if (!l || !l.tracks.length) return;
+  P.parked = false; renderLinkWait();
   const i = l.tracks.findIndex(x => x.id === S.play.trackId);
   if (i < 0) { playTrack(l.id, l.tracks[0].id, true); return; }  /* current track was deleted: restart from the top */
   let j;
@@ -593,6 +657,15 @@ function step(d){
     j = i + d;
     if (j >= l.tracks.length) { if (S.repeat === 'off' && d > 0) return; j = 0; }
     if (j < 0) j = l.tracks.length - 1;
+  }
+  /* with the skip-links setting on, step over link tracks (unless the list is all links) */
+  if (S.settings.skipLinks && l.tracks.some(t => t.type !== 'link')) {
+    let guard = 0;
+    while (l.tracks[j].type === 'link' && guard++ < l.tracks.length) {
+      j += d;
+      if (j >= l.tracks.length) j = 0;
+      if (j < 0) j = l.tracks.length - 1;
+    }
   }
   playTrack(l.id, l.tracks[j].id, true);
 }
@@ -679,6 +752,13 @@ $('btnRepeat').onclick = () => {
 function paintShuffle(){ $('btnShuffle').classList.toggle('on', !!S.shuffle); $('btnShuffle').title = 'シャッフル：' + (S.shuffle ? 'オン' : 'オフ'); }
 $('btnShuffle').onclick = () => { S.shuffle = !S.shuffle; save(); paintShuffle(); };
 
+/* skip links on auto-advance */
+function paintSkipLink(){
+  $('btnSkipLink').classList.toggle('on', !!S.settings.skipLinks);
+  $('btnSkipLink').title = '自動送りでリンク型を飛ばす：' + (S.settings.skipLinks ? 'オン' : 'オフ');
+}
+$('btnSkipLink').onclick = () => { S.settings.skipLinks = !S.settings.skipLinks; save(); paintSkipLink(); };
+
 /* pin (scroll lock for the video) */
 function paintPin(){
   $('btnPin').classList.toggle('on', !!S.settings.pin);
@@ -698,14 +778,18 @@ function init(){
   /* validate view/play references after load or import */
   if (!viewList()) { const f = S.lists[0]; S.view.listId = f ? f.id : null; S.view.themeId = f ? f.themeId : (S.themes[0] ? S.themes[0].id : null); }
   if (S.play.listId && !playList()) { S.play.listId = null; S.play.trackId = null; }
-  paintRepeat(); paintShuffle(); paintPin();
+  paintRepeat(); paintShuffle(); paintPin(); paintSkipLink();
   renderLibrary();
   const t = playTrackObj() || (() => { const l = playList() || viewList(); return l && l.tracks[0] ? { listId: l.id, track: l.tracks[0] } : null; })();
   if (t) {
-    if (t.track) { S.play.listId = t.listId; S.play.trackId = t.track.id; loadVid(t.track.videoId, t.track.title, { autoplay: false }); }
-    else loadVid(t.videoId, t.title, { autoplay: false });
+    const track = t.track || t;
+    const list = t.track ? listById(t.listId) : playList();
+    if (list) { S.play.listId = list.id; S.play.trackId = track.id; }
+    if (track.type === 'link' && list) parkLink(list, track);
+    else loadVid(track.videoId, track.title, { autoplay: false });
     save();
   }
+  renderLinkWait();
   updateLcd(); updatePbInfo();
   setTimeout(checkClipboard, 800);
 }
