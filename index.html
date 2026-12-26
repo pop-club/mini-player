@@ -33,7 +33,9 @@
   @media (max-width:640px){.wrap{padding:8px;gap:10px}}
   .stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;border:1px solid #000;box-shadow:0 4px 18px rgba(0,0,0,.45)}
   .stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-  body.pin .stagewrap{position:sticky;top:8px;z-index:5}
+  /* pinned: a small floating player at the top-right, never covering the list */
+  body.pin .stagewrap{position:fixed;top:8px;right:8px;width:min(320px,46vw);z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.55);border-radius:10px}
+  body.pin .stage{border-radius:10px}
   /* Winamp-style deck */
   .deck{background:linear-gradient(180deg,#34343f,#22222b);border:1px solid #000;border-radius:10px;padding:10px 12px 12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 4px 14px rgba(0,0,0,.4)}
   .lcd{display:flex;flex-direction:column;align-items:stretch;gap:1px;background:#000;border:1px solid #000;border-radius:4px;box-shadow:inset 0 0 0 1px #2c2c33,inset 0 2px 8px rgba(0,0,0,.9);color:var(--lcd);font-family:"Courier New",ui-monospace,monospace;padding:7px 10px}
