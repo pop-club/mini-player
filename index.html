@@ -1468,17 +1468,24 @@ function paintStage(){
   document.body.classList.toggle('maxstage', sz === 'max');
   $('tabStage').textContent = '映像：' + { normal: '通常', small: '小', max: '大' }[sz];
 }
-$('tabStage').onclick = () => {
-  const order = ['normal', 'small', 'max'];
-  S.settings.stageSize = order[(order.indexOf(stageSize()) + 1) % order.length];
-  save(); paintStage();
-  if (S.settings.stageSize === 'max') {
+function setStageSize(sz){
+  S.settings.stageSize = sz; save(); paintStage();
+  if (sz === 'max') {
     const el = document.querySelector('.stagewrap');
     const fn = el.requestFullscreen || el.webkitRequestFullscreen;
     if (fn) { try { const r = fn.call(el); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
   } else if (document.fullscreenElement) {
     document.exitFullscreen().catch(() => {});
   }
+}
+$('tabStage').onclick = () => {
+  const cur = stageSize();
+  const mark = s => (cur === s ? '✓ ' : '');
+  openMenu('映像の大きさ', [
+    { label: mark('normal') + '通常', fn: () => setStageSize('normal') },
+    { label: mark('small') + '小（リストを広げる）', fn: () => setStageSize('small') },
+    { label: mark('max') + '大（全画面）', fn: () => setStageSize('max') },
+  ]);
 };
 document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement && stageSize() === 'max') { S.settings.stageSize = 'normal'; save(); paintStage(); }
