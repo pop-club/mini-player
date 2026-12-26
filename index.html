@@ -878,7 +878,7 @@ function renderOrgPane(el, v){
       const d = document.createElement('div'); d.className = 'empty'; d.textContent = '空です。';
       box.appendChild(d);
     }
-    trs.forEach((t, i) => box.appendChild(buildTrackRow(l, t, i, onPlay(l, t))));
+    trs.forEach((t, i) => box.appendChild(buildTrackRow(l, t, i, onPlay(l, t), true)));
   };
   if (v.mode === 'theme') {
     const lists = S.lists.filter(l => l.themeId === v.themeId);
@@ -1096,7 +1096,7 @@ function renderSelect(){
 function closeDd(){ document.querySelectorAll('.ddmenu.open').forEach(m => m.classList.remove('open')); }
 $('ddBtn').onclick = e => { e.stopPropagation(); $('ddMenu').classList.toggle('open'); };
 document.addEventListener('click', e => { if (!e.target.closest('.listdd')) closeDd(); });
-function buildTrackRow(l, t, i, onPlay){
+function buildTrackRow(l, t, i, onPlay, editable){
   const arr = tracksOf(l);
   const row = document.createElement('div');
   const isCur = S.play.listId === l.id && S.play.trackId === t.id;
@@ -1140,9 +1140,10 @@ function buildTrackRow(l, t, i, onPlay){
       touchList(ll);
     });
   }));
-  row.appendChild(img); row.appendChild(meta); row.appendChild(ops);
-  row.draggable = true;
+  row.appendChild(img); row.appendChild(meta); if (editable) row.appendChild(ops);
+  row.draggable = !!editable;
   row.addEventListener('dragstart', e => {
+    if (!editable) return;
     DRAG = { listId: l.id, trackId: t.id };
     DROP_MODE = 'move';
     row.classList.add('dragging');
