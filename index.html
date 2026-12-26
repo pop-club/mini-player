@@ -65,6 +65,18 @@
   .pickertitle{font-weight:700;margin-bottom:10px}
   .pickitem{display:block;width:100%;text-align:left;background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:9px 10px;margin-bottom:6px;cursor:pointer;font-size:13.5px}
   .pickitem.dangeritem{color:var(--danger)}
+  .organizer{display:none;background:var(--panel);border:1px solid #000;border-radius:10px;padding:14px}
+  body.org .organizer{display:block}
+  body.org .library{display:none}
+  .orghead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .orghead h2{font-size:15px}
+  .orghead .sp{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .orgnote{font-size:11.5px;color:var(--dim)}
+  .orggrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+  .orgpane{border:1px solid var(--line);border-radius:10px;padding:10px;background:#191920;min-height:180px}
+  .orgpane.dragover{outline:2px solid var(--green);outline-offset:-2px}
+  .orgtracks{max-height:56vh;overflow:auto;margin-top:6px}
+  @media (max-width:920px){ #btnOrg{display:none} }
   .droppanel{position:fixed;top:70px;right:12px;width:300px;max-width:88vw;max-height:76vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 40px rgba(0,0,0,.55);padding:10px;z-index:70;display:none}
   .droppanel.open{display:block}
   .droppanel .dphead{display:flex;gap:6px;margin-bottom:6px}
@@ -222,6 +234,7 @@
     <div class="libhead">
       <h2>ライブラリ</h2>
       <div class="sp">
+        <button class="btn ghost small" id="btnOrg">整理</button>
         <button class="btn ghost small" id="btnLibMenu">⋯</button>
         <input type="file" id="fileImport" accept="application/json,.json" style="display:none">
       </div>
@@ -255,6 +268,16 @@
         <div class="err" id="addErr"></div>
         <div class="tracks" id="tracks"></div>
       </div>
+    </div>
+  </section>
+  <section class="organizer" id="organizer">
+    <div class="orghead">
+      <h2>整理モード</h2>
+      <div class="sp"><span class="orgnote">ドラッグで移動 ／ Ctrl＋ドロップでコピー</span><button class="btn ghost small" id="btnOrgClose">終わる</button></div>
+    </div>
+    <div class="orggrid">
+      <div class="orgpane" id="orgLeft"></div>
+      <div class="orgpane" id="orgRight"></div>
     </div>
   </section>
 </div>
@@ -394,11 +417,12 @@ function listNumbers(){
   return map;
 }
 /* in theme view, additions land in one base list: the last-viewed list of the theme, else its first list */
-function themeBaseList(){
-  const lists = S.lists.filter(l => l.themeId === S.view.themeId);
+function themeBaseListFor(themeId, prefId){
+  const lists = S.lists.filter(l => l.themeId === themeId);
   if (!lists.length) return null;
-  return lists.find(l => l.id === S.view.listId) || lists.find(l => l.kind !== 'links' && tracksAccessible(l)) || lists[0];
+  return lists.find(l => l.id === prefId) || lists.find(l => l.kind !== 'links' && tracksAccessible(l)) || lists[0];
 }
+function themeBaseList(){ return themeBaseListFor(S.view.themeId, S.view.listId); }
 /* the playback queue for the current scope: one list / a whole theme / everything.
    theme and all scopes flow through YouTube tracks only (links lists stay out). */
 function playQueue(){
@@ -590,6 +614,159 @@ function renderDropPanel(){
   });
 }
 function showDropPanel(){ renderDropPanel(); $('dropPanel').classList.add('open'); }
+
+/* ================= organizer mode (PC): two panes, drag & drop between them ================= */
+let ORG = null;
+function fillOrgMenu(menu, v, pick){
+  menu.innerHTML = '';
+  const nums = listNumbers();
+  S.themes.forEach(th => {
+    const closed = DDCLOSED.has(th.id);
+    const t = document.createElement('button');
+    t.type = 'button';
+    t.className = 'ddtheme' + (v.mode === 'theme' && v.themeId === th.id ? ' ddrow cur' : '');
+    const car = document.createElement('span'); car.className = 'ddcar'; car.textContent = closed ? '▸' : '▾';
+    car.onclick = e => { e.stopPropagation(); if (closed) DDCLOSED.delete(th.id); else DDCLOSED.add(th.id); fillOrgMenu(menu, v, pick); };
+    t.appendChild(car);
+    const nm = document.createElement('span'); nm.className = 'ddname'; nm.textContent = th.name;
+    t.appendChild(nm);
+    const dots = document.createElement('span'); dots.className = 'ddcar'; dots.textContent = '⋯';
+    dots.onclick = e => { e.stopPropagation(); menu.classList.remove('open'); openThemeMenu(th.id); };
+    t.appendChild(dots);
+    t.onclick = () => { menu.classList.remove('open'); pick({ mode: 'theme', themeId: th.id, listId: v.listId }); };
+    menu.appendChild(t);
+    if (closed) return;
+    S.lists.filter(l => l.themeId === th.id).forEach(l => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ddlist' + (v.mode !== 'theme' && v.listId === l.id ? ' ddrow cur' : '');
+      b.textContent = nums[l.id] + '. ' + dispName(l) + '（' + (tracksAccessible(l) ? tracksOf(l).length : '🔒') + '）';
+      b.onclick = async () => { menu.classList.remove('open'); pick({ mode: 'list', themeId: th.id, listId: l.id }); if (l.locked && !UL.has(l.id)) await promptUnlock(l); };
+      menu.appendChild(b);
+    });
+    const add = document.createElement('button');
+    add.type = 'button'; add.className = 'ddlist ddaddlist';
+    add.textContent = '＋ 再生リストを追加';
+    add.onclick = () => {
+      menu.classList.remove('open');
+      const name = prompt('再生リストの名前');
+      if (!name || !name.trim()) return;
+      const nl = mkList(th.id, name.trim());
+      S.lists.push(nl); save();
+      pick({ mode: 'list', themeId: th.id, listId: nl.id });
+      renderLibrary();
+    };
+    menu.appendChild(add);
+  });
+  const at = document.createElement('button');
+  at.type = 'button'; at.className = 'ddadd'; at.textContent = '＋ テーマ';
+  at.onclick = () => {
+    menu.classList.remove('open');
+    const name = prompt('テーマの名前');
+    if (name && name.trim()) { const th = mkTheme(name.trim()); S.themes.push(th); save(); renderLibrary(); }
+  };
+  menu.appendChild(at);
+}
+function paneBase(v){
+  return v.mode === 'theme' ? themeBaseListFor(v.themeId, v.listId) : listById(v.listId);
+}
+function renderOrgPane(el, v){
+  el.innerHTML = '';
+  const nums = listNumbers();
+  const dd = document.createElement('div'); dd.className = 'listdd';
+  const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'ddbtn';
+  const lab = document.createElement('span');
+  const th = themeById(v.themeId);
+  const pl = listById(v.listId);
+  lab.textContent = v.mode === 'theme' ? (th ? th.name : '—') : (pl ? nums[pl.id] + '. ' + dispName(pl) : '—');
+  const caret = document.createElement('span'); caret.className = 'ddcaret'; caret.textContent = '▾';
+  btn.appendChild(lab); btn.appendChild(caret);
+  const menu = document.createElement('div'); menu.className = 'ddmenu';
+  btn.onclick = e => { e.stopPropagation(); const was = menu.classList.contains('open'); closeDd(); if (!was) { fillOrgMenu(menu, v, sel => { Object.assign(v, sel); renderOrg(); }); menu.classList.add('open'); } };
+  dd.appendChild(btn); dd.appendChild(menu);
+  el.appendChild(dd);
+  const base = paneBase(v);
+  const ar = document.createElement('div'); ar.className = 'addrow';
+  const inp = document.createElement('input'); inp.type = 'text';
+  inp.placeholder = base ? 'URLを貼る（「' + dispName(base) + '」に追加）' : 'URLを貼る';
+  const ab = document.createElement('button'); ab.className = 'btn small'; ab.textContent = '＋ 追加';
+  const go = async () => {
+    if (!base) return;
+    SUPPRESS_VIEW_JUMP = true;
+    const kind = await addFromText(base, inp.value);
+    SUPPRESS_VIEW_JUMP = false;
+    if (kind) inp.value = '';
+    renderOrg();
+  };
+  ab.onclick = go;
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  ar.appendChild(inp); ar.appendChild(ab);
+  el.appendChild(ar);
+  const box = document.createElement('div'); box.className = 'orgtracks';
+  const onPlay = (l, t) => () => { playTrack(l.id, t.id, true); if (t.type !== 'youtube') openLink(); };
+  const renderListInto = l => {
+    if (l.locked && !UL.has(l.id)) {
+      const d = document.createElement('div'); d.className = 'empty';
+      d.textContent = 'このリストはロックされています。';
+      const b = document.createElement('button'); b.className = 'btn small'; b.textContent = 'ロックを外す'; b.style.marginLeft = '10px';
+      b.onclick = () => promptUnlock(l);
+      d.appendChild(b); box.appendChild(d);
+      return;
+    }
+    const trs = tracksOf(l);
+    if (!trs.length) {
+      const d = document.createElement('div'); d.className = 'empty'; d.textContent = '空です。';
+      box.appendChild(d);
+    }
+    trs.forEach((t, i) => box.appendChild(buildTrackRow(l, t, i, onPlay(l, t))));
+  };
+  if (v.mode === 'theme') {
+    const lists = S.lists.filter(l => l.themeId === v.themeId);
+    if (!lists.length) box.innerHTML = '<div class="empty">このテーマには再生リストがありません。</div>';
+    lists.forEach(l => {
+      const h = document.createElement('div'); h.className = 'grouphead';
+      h.textContent = nums[l.id] + '. ' + dispName(l) + '（' + (tracksAccessible(l) ? tracksOf(l).length : '🔒') + '）';
+      box.appendChild(h);
+      renderListInto(l);
+    });
+  } else if (pl) {
+    renderListInto(pl);
+  } else {
+    box.innerHTML = '<div class="empty">再生リストがありません。</div>';
+  }
+  el.appendChild(box);
+  el.ondragover = e => { if (DRAG) { e.preventDefault(); el.classList.add('dragover'); } };
+  el.ondragleave = () => el.classList.remove('dragover');
+  el.ondrop = e => {
+    e.preventDefault(); el.classList.remove('dragover');
+    if (!DRAG) return;
+    const srcL = listById(DRAG.listId); if (!srcL || !tracksAccessible(srcL)) return;
+    const track = tracksOf(srcL).find(t => t.id === DRAG.trackId); if (!track) return;
+    const dst = paneBase(v);
+    if (!dst || dst.id === srcL.id || !tracksAccessible(dst)) return;
+    if (track.type === 'youtube' ? dst.kind === 'links' : dst.kind !== 'links') { showMsg('この再生リストには入れられません'); return; }
+    finishDrop(srcL, track, dst, e.ctrlKey || DROP_MODE === 'copy');
+  };
+}
+function renderOrg(){
+  if (!ORG) return;
+  renderOrgPane($('orgLeft'), ORG.left);
+  renderOrgPane($('orgRight'), ORG.right);
+}
+function openOrg(){
+  const order = [];
+  S.themes.forEach(th => S.lists.filter(l => l.themeId === th.id).forEach(l => order.push(l)));
+  const left = { mode: S.view.mode, themeId: S.view.themeId, listId: S.view.listId };
+  let right = { mode: left.mode, themeId: left.themeId, listId: left.listId };
+  const other = order.find(l => l.id !== S.view.listId);
+  if (other) right = { mode: 'list', themeId: other.themeId, listId: other.id };
+  ORG = { left, right };
+  document.body.classList.add('org');
+  renderOrg();
+}
+function closeOrg(){ ORG = null; document.body.classList.remove('org'); }
+$('btnOrg').onclick = () => openOrg();
+$('btnOrgClose').onclick = () => closeOrg();
 function hideDropPanel(){ $('dropPanel').classList.remove('open'); }
 function closeMovePicker(){ $('movePicker').classList.remove('open'); }
 $('moveCancel').onclick = closeMovePicker;
@@ -721,10 +898,10 @@ function renderSelect(){
   const p = viewList(); const th = themeById(S.view.themeId);
   $('ddLabel').textContent = S.view.mode === 'theme' ? (th ? th.name : '—') : (p ? nums[p.id] + '. ' + dispName(p) : '—');
 }
-function closeDd(){ $('ddMenu').classList.remove('open'); }
+function closeDd(){ document.querySelectorAll('.ddmenu.open').forEach(m => m.classList.remove('open')); }
 $('ddBtn').onclick = e => { e.stopPropagation(); $('ddMenu').classList.toggle('open'); };
 document.addEventListener('click', e => { if (!e.target.closest('.listdd')) closeDd(); });
-function buildTrackRow(l, t, i){
+function buildTrackRow(l, t, i, onPlay){
   const arr = tracksOf(l);
   const row = document.createElement('div');
   const isCur = S.play.listId === l.id && S.play.trackId === t.id;
@@ -773,10 +950,11 @@ function buildTrackRow(l, t, i){
     DRAG = { listId: l.id, trackId: t.id };
     row.classList.add('dragging');
     try { e.dataTransfer.setData('text/plain', t.title); e.dataTransfer.effectAllowed = 'copyMove'; } catch(err) {}
-    showDropPanel();
+    if (!ORG) showDropPanel();
   });
   row.addEventListener('dragend', () => { DRAG = null; row.classList.remove('dragging'); hideDropPanel(); });
   row.onclick = () => {
+    if (onPlay) { onPlay(); return; }
     if (S.view.mode === 'theme') { S.play.scope = { type: 'theme', themeId: l.themeId }; setCurrent(l.id, t.id, true); }
     else playTrack(l.id, t.id, true);
     if (t.type !== 'youtube') openLink();
@@ -858,7 +1036,7 @@ function renderBackup(){
   el.textContent = '最終バックアップ：' + (days <= 0 ? '今日' : days + '日前');
   el.className = 'bk' + (days >= 7 && total ? ' warn' : '');
 }
-function renderLibrary(){ renderSide(); renderSelect(); renderTracks(); renderBackup(); if (typeof renderLinkWait === 'function') renderLinkWait(); }
+function renderLibrary(){ renderSide(); renderSelect(); renderTracks(); renderBackup(); if (typeof renderLinkWait === 'function') renderLinkWait(); if (ORG) renderOrg(); }
 function moveTrackIn(l, i, d){
   const tr = tracksOf(l);
   const j = i + d; if (j < 0 || j >= tr.length) return;
@@ -986,13 +1164,14 @@ function normalListFor(themeId){
   if (!l) { l = mkList(themeId, 'マイリスト', []); S.lists.push(l); }
   return l;
 }
+let SUPPRESS_VIEW_JUMP = false;
 /* add from arbitrary text: YouTube goes to a normal list, every other URL goes to the theme's links list */
 async function addFromText(list, text){
   const vid = parseVideoId(text);
   if (vid) {
     const target = (list.kind === 'links' || !tracksAccessible(list)) ? normalListFor(list.themeId) : list;
     await addTrackTo(target, vid);
-    if (target.id !== list.id && S.view.mode !== 'theme') setView(target.id);
+    if (target.id !== list.id && S.view.mode !== 'theme' && !SUPPRESS_VIEW_JUMP) setView(target.id);
     return 'youtube';
   }
   const s = (text || '').trim();
@@ -1002,7 +1181,7 @@ async function addFromText(list, text){
     if (!tracksAccessible(target)) return 'locked';
     tracksOf(target).push(mkTypedTrack(s, det));
     touchList(target); save();
-    if (target.id !== list.id && S.view.mode !== 'theme') setView(target.id); else renderLibrary();
+    if (target.id !== list.id && S.view.mode !== 'theme' && !SUPPRESS_VIEW_JUMP) setView(target.id); else renderLibrary();
     return det.type;
   }
   return null;
