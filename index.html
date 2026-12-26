@@ -53,6 +53,9 @@
   .pickerbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:260px;max-width:92vw;max-height:80vh;overflow:auto}
   .pickertitle{font-weight:700;margin-bottom:10px}
   .pickitem{display:block;width:100%;text-align:left;background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:9px 10px;margin-bottom:6px;cursor:pointer;font-size:13.5px}
+  .pickitem.dangeritem{color:var(--danger)}
+  .libside .bk{font-size:11.5px;color:var(--dim);margin-top:10px}
+  .libside .bk.warn{color:var(--warn)}
   .linkwait{display:none;align-items:center;gap:8px;margin-top:8px;background:#2b2413;border:1px solid #57451a;border-radius:8px;padding:8px 10px;font-size:12.5px}
   .linkwait.open{display:flex}
   .linkwait .lt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -152,7 +155,6 @@
   <section class="library">
     <div class="libhead">
       <h2>ライブラリ</h2>
-      <span class="bk" id="bkInfo"></span>
       <div class="sp">
         <button class="btn ghost small" id="btnExport">書き出し</button>
         <button class="btn ghost small" id="btnImport">読み込み</button>
@@ -196,6 +198,13 @@
     <div class="pickertitle">移動先のリスト</div>
     <div id="moveList"></div>
     <button class="btn ghost small" id="moveCancel">やめる</button>
+  </div>
+</div>
+<div class="picker" id="menuPicker">
+  <div class="pickerbox">
+    <div class="pickertitle" id="menuTitle"></div>
+    <div id="menuList"></div>
+    <button class="btn ghost small" id="menuCancel">やめる</button>
   </div>
 </div>
 <script>
@@ -408,6 +417,29 @@ function closeMovePicker(){ $('movePicker').classList.remove('open'); }
 $('moveCancel').onclick = closeMovePicker;
 $('movePicker').addEventListener('click', e => { if (e.target === $('movePicker')) closeMovePicker(); });
 
+/* ================= small menu (theme ops etc.) ================= */
+function openMenu(title, items){
+  $('menuTitle').textContent = title;
+  const box = $('menuList'); box.innerHTML = '';
+  items.forEach(it => {
+    const b = document.createElement('button');
+    b.className = 'pickitem' + (it.danger ? ' dangeritem' : '');
+    b.textContent = it.label;
+    b.onclick = () => { closeMenu(); it.fn(); };
+    box.appendChild(b);
+  });
+  $('menuPicker').classList.add('open');
+}
+function closeMenu(){ $('menuPicker').classList.remove('open'); }
+$('menuCancel').onclick = closeMenu;
+$('menuPicker').addEventListener('click', e => { if (e.target === $('menuPicker')) closeMenu(); });
+function openThemeMenu(id){
+  const th = themeById(id); if (!th) return;
+  const items = [{ label: '名前変更', fn: () => renameTheme(id) }];
+  if (!th.system) items.push({ label: 'テーマを削除（リストは未分類へ）', danger: true, fn: () => deleteTheme(id) });
+  openMenu(th.name, items);
+}
+
 /* ================= library UI ================= */
 function setView(listId){
   const l = listById(listId); if (!l) return;
@@ -425,8 +457,7 @@ function renderSide(){
       b.onclick = e => { e.stopPropagation(); fn(); }; return b;
     };
     head.appendChild(mk('＋', 'このテーマにリストを追加', () => addList(th.id)));
-    head.appendChild(mk('✎', 'テーマの名前変更', () => renameTheme(th.id)));
-    if (!th.system) head.appendChild(mk('✕', 'テーマを削除（リストは未分類へ）', () => deleteTheme(th.id)));
+    head.appendChild(mk('⋯', 'テーマの操作', () => openThemeMenu(th.id)));
     box.appendChild(head);
     S.lists.filter(l => l.themeId === th.id).forEach(l => {
       const row = document.createElement('button');
@@ -448,6 +479,9 @@ function renderSide(){
     if (name && name.trim()) { const th = mkTheme(name.trim()); S.themes.push(th); save(); renderLibrary(); }
   };
   side.appendChild(at);
+  const bk = document.createElement('div');
+  bk.className = 'bk'; bk.id = 'bkInfo';
+  side.appendChild(bk);
 }
 function renderSelect(){
   const sel = $('listSelect'); sel.innerHTML = '';
