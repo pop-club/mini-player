@@ -632,14 +632,25 @@ function touchList(l){
   l.updatedAt = nowIso();
   /* edits to an unlocked list are re-encrypted into its stored form right away */
   if (l.locked && UL.has(l.id)) { const u = UL.get(l.id); encryptInto(l, u.key, { name: u.name, tracks: u.tracks }).then(() => save()); }
+  if (l.themeLocked && UT.has(l.themeLocked)) { const th = themeById(l.themeLocked); const u = UT.get(l.themeLocked); if (th && u) encryptThemeInto(th, u.key, { name: u.name, lists: u.data }).then(() => save()); }
 }
 
 /* ================= list lock (AES-GCM + PBKDF2, hint stays visible) ================= */
 const UL = new Map(); /* listId -> { name, tracks, key } : session-only, never persisted */
 const isLockedList = l => !!l && !!l.locked;
-const tracksAccessible = l => !!l && (!l.locked || UL.has(l.id));
-function tracksOf(l){ if (!l) return []; if (!l.locked) return l.tracks; const u = UL.get(l.id); return u ? u.tracks : []; }
-function dispName(l){ if (!l) return '—'; if (!l.locked) return l.name; const u = UL.get(l.id); return u ? u.name : (l.hint || '🔒 ロック中'); }
+const tracksAccessible = l => !!l && (!l.locked || UL.has(l.id)) && (!l.themeLocked || UT.has(l.themeLocked));
+function tracksOf(l){
+  if (!l) return [];
+  if (l.locked) { const u = UL.get(l.id); return u ? u.tracks : []; }
+  if (l.themeLocked) { const u = UT.get(l.themeLocked); if (!u) return []; const d = u.data[l.id]; return d ? d.tracks : []; }
+  return l.tracks;
+}
+function dispName(l){
+  if (!l) return '—';
+  if (l.locked) { const u = UL.get(l.id); return u ? u.name : (l.hint || '🔒 ロック中'); }
+  if (l.themeLocked) { const u = UT.get(l.themeLocked); if (!u) return '🔒 ロック中'; const d = u.data[l.id]; return d ? d.name : '🔒 ロック中'; }
+  return l.name;
+}
 const b64enc = buf => { const b = new Uint8Array(buf); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
 const b64dec = s => { const bin = atob(s); const b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); return b; };
 async function deriveKey(password, saltBytes, iterations){
@@ -687,6 +698,73 @@ async function promptUnlock(l){
   return true;
 }
 
+/* ================= theme lock (AES-GCM + PBKDF2, the whole theme is vaulted) ================= */
+const UT = new Map(); /* themeId -> { name, data: {listId: {name, tracks}}, key } : session-only */
+const themeAccessible = th => !!th && (!th.locked || UT.has(th.id));
+function themeName(th){ if (!th) return '—'; if (!th.locked) return th.name; const u = UT.get(th.id); return u ? u.name : (th.hint || '🔒 ロック中'); }
+async function encryptThemeInto(th, key, data){
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(data)));
+  th.crypto.iv = b64enc(iv); th.payload = b64enc(ct);
+}
+async function lockThemeNow(th, password, hint){
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await deriveKey(password, salt, 600000);
+  th.crypto = { alg: 'AES-GCM', kdf: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt: b64enc(salt), iv: '' };
+  const data = {};
+  const lists = S.lists.filter(l => l.themeId === th.id);
+  lists.forEach(l => { if (!l.locked) data[l.id] = { name: l.name, tracks: l.tracks }; });
+  await encryptThemeInto(th, key, { name: th.name, lists: data });
+  lists.forEach(l => { l.themeLocked = th.id; if (!l.locked) { l.name = ''; l.tracks = []; } });
+  th.hint = hint || ''; th.locked = true; th.name = '';
+  UT.delete(th.id);
+  if (lists.some(l => l.id === S.play.listId) && typeof stopPlayback === 'function') stopPlayback();
+  save(); renderLibrary();
+}
+async function unlockTheme(th, password){
+  try {
+    const key = await deriveKey(password, b64dec(th.crypto.salt), th.crypto.iterations);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64dec(th.crypto.iv) }, key, b64dec(th.payload));
+    const data = JSON.parse(new TextDecoder().decode(pt));
+    UT.set(th.id, { name: data.name || '', data: data.lists || {}, key });
+    return true;
+  } catch(e) { return false; }
+}
+async function relockTheme(th){
+  const u = UT.get(th.id); if (!u) return;
+  await encryptThemeInto(th, u.key, { name: u.name, lists: u.data });
+  th.locked = true; th.name = '';
+  S.lists.filter(l => l.themeId === th.id).forEach(l => { if (!l.locked) { l.name = ''; l.tracks = []; } });
+  UT.delete(th.id);
+  if (S.lists.some(l => l.themeId === th.id && l.id === S.play.listId) && typeof stopPlayback === 'function') stopPlayback();
+  save(); renderLibrary();
+}
+async function promptUnlockTheme(th){
+  const pw = prompt('「' + themeName(th) + '」のパスワード');
+  if (pw === null) return false;
+  const ok = await unlockTheme(th, pw);
+  if (!ok) { alert('パスワードが違います。'); return false; }
+  renderLibrary(); updatePbInfo();
+  return true;
+}
+async function themeLockFlow(th, refresh){
+  if (!th || th.system) return;
+  if (!th.locked) {
+    const pw = prompt('テーマのパスワードを設定してください。\n忘れると中身は戻せません。');
+    if (!pw) return;
+    const pw2 = prompt('確認のため、もう一度入力してください。');
+    if (pw2 !== pw) { alert('パスワードが一致しませんでした。'); return; }
+    const hint = prompt('ロック中に表示する目印（任意。例：ひみつ）', '');
+    if (hint === null) return;
+    await lockThemeNow(th, pw, hint.trim());
+  } else if (UT.has(th.id)) {
+    await relockTheme(th);
+  } else {
+    await promptUnlockTheme(th);
+  }
+  renderLibrary(); if (refresh) refresh();
+}
+
 /* ================= delete undo (one slot, toast) ================= */
 let undoSlot = null, undoTimer = null;
 function showUndo(label, restore){
@@ -711,7 +789,7 @@ function openMovePicker(srcList, track, mode){
   cands.forEach(l => {
     const th = themeById(l.themeId);
     const b = document.createElement('button'); b.className = 'pickitem';
-    b.textContent = (th ? th.name + '／' : '') + dispName(l);
+    b.textContent = (th ? themeName(th) + '／' : '') + dispName(l);
     b.onclick = () => { closeMovePicker(); if (mode === 'copy') doCopyTrack(srcList, track, l); else doMoveTrack(srcList, track, l); };
     box.appendChild(b);
   });
@@ -770,7 +848,7 @@ function renderDropPanel(){
     return b;
   };
   S.themes.forEach(th => {
-    const h = document.createElement('div'); h.className = 'dptheme'; h.textContent = th.name;
+    const h = document.createElement('div'); h.className = 'dptheme'; h.textContent = themeName(th);
     panel.appendChild(h);
     S.lists.filter(l => l.themeId === th.id && tracksAccessible(l) && l.id !== src.id &&
       (track.type === 'youtube' ? l.kind !== 'links' : l.kind === 'links')).forEach(l => {
@@ -804,7 +882,7 @@ function fillOrgMenu(menu, v, pick){
     t.appendChild(car);
     const fd = document.createElement('span'); fd.textContent = '📁';
     t.appendChild(fd);
-    const nm = document.createElement('span'); nm.className = 'ddname'; nm.textContent = th.name;
+    const nm = document.createElement('span'); nm.className = 'ddname'; nm.textContent = themeName(th);
     t.appendChild(nm);
     const dots = document.createElement('span'); dots.className = 'ddcar'; dots.textContent = '⋯';
     dots.onclick = e => { e.stopPropagation(); menu.classList.remove('open'); openThemeMenu(th.id); };
@@ -812,6 +890,14 @@ function fillOrgMenu(menu, v, pick){
     t.onclick = () => { menu.classList.remove('open'); pick({ mode: 'theme', themeId: th.id, listId: v.listId }); };
     menu.appendChild(t);
     if (closed) return;
+    if (!themeAccessible(th)) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'ddlist';
+      b.textContent = '🔒 ロック中（タップで解除）';
+      b.onclick = async () => { menu.classList.remove('open'); if (await promptUnlockTheme(th)) { fillOrgMenu(menu, v, pick); menu.classList.add('open'); } };
+      menu.appendChild(b);
+      return;
+    }
     S.lists.filter(l => l.themeId === th.id).forEach(l => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -820,7 +906,28 @@ function fillOrgMenu(menu, v, pick){
       b.onclick = async () => { menu.classList.remove('open'); pick({ mode: 'list', themeId: th.id, listId: l.id }); if (l.locked && !UL.has(l.id)) await promptUnlock(l); };
       menu.appendChild(b);
     });
+    const add = document.createElement('button');
+    add.type = 'button'; add.className = 'ddlist ddaddlist';
+    add.textContent = '＋ 再生リストを追加';
+    add.onclick = () => {
+      menu.classList.remove('open');
+      const name = prompt('再生リストの名前');
+      if (!name || !name.trim()) return;
+      const nl = mkList(th.id, name.trim());
+      S.lists.push(nl); save();
+      pick({ mode: 'list', themeId: th.id, listId: nl.id });
+      renderLibrary();
+    };
+    menu.appendChild(add);
   });
+  const at = document.createElement('button');
+  at.type = 'button'; at.className = 'ddadd themeadd'; at.textContent = '＋ テーマを追加';
+  at.onclick = () => {
+    menu.classList.remove('open');
+    const name = prompt('テーマの名前');
+    if (name && name.trim()) { const th = mkTheme(name.trim()); S.themes.push(th); save(); renderLibrary(); }
+  };
+  menu.appendChild(at);
 }
 function paneBase(v){
   return v.mode === 'theme' ? themeBaseListFor(v.themeId, v.listId) : listById(v.listId);
@@ -833,7 +940,7 @@ function renderOrgPane(el, v){
   const lab = document.createElement('span');
   const th = themeById(v.themeId);
   const pl = listById(v.listId);
-  lab.textContent = v.mode === 'theme' ? (th ? th.name : '—') : (pl ? nums[pl.id] + '. ' + dispName(pl) : '—');
+  lab.textContent = v.mode === 'theme' ? (th ? themeName(th) : '—') : (pl ? nums[pl.id] + '. ' + dispName(pl) : '—');
   const caret = document.createElement('span'); caret.className = 'ddcaret'; caret.textContent = '▾';
   btn.appendChild(lab); btn.appendChild(caret);
   const menu = document.createElement('div'); menu.className = 'ddmenu';
@@ -846,6 +953,7 @@ function renderOrgPane(el, v){
     if (v.mode === 'theme') {
       const t2 = themeById(v.themeId); if (!t2) return;
       const items = [{ label: 'テーマ名を変更', fn: () => { renameTheme(t2.id); renderOrg(); } }];
+      if (!t2.system) items.push({ label: !t2.locked ? 'テーマをロックする' : (UT.has(t2.id) ? 'テーマをロックし直す' : 'テーマのロックを外す'), fn: () => themeLockFlow(t2, renderOrg) });
       if (!t2.system) items.push({ label: 'テーマを削除（再生リストは未分類へ）', danger: true, fn: () => { deleteTheme(t2.id); renderOrg(); } });
       openMenu(t2.name, items);
     } else {
@@ -872,7 +980,13 @@ function renderOrgPane(el, v){
     }
     trs.forEach((t, i) => box.appendChild(buildTrackRow(l, t, i, onPlay(l, t), true)));
   };
-  if (v.mode === 'theme') {
+  if (v.mode === 'theme' && !themeAccessible(themeById(v.themeId))) {
+    const d = document.createElement('div'); d.className = 'empty';
+    d.textContent = 'このテーマはロックされています。';
+    const b = document.createElement('button'); b.className = 'btn small'; b.textContent = 'ロックを外す'; b.style.marginLeft = '10px';
+    b.onclick = () => promptUnlockTheme(themeById(v.themeId));
+    d.appendChild(b); box.appendChild(d);
+  } else if (v.mode === 'theme') {
     const lists = S.lists.filter(l => l.themeId === v.themeId);
     if (!lists.length) box.innerHTML = '<div class="empty">このテーマには再生リストがありません。</div>';
     lists.forEach(l => {
@@ -973,19 +1087,22 @@ $('menuPicker').addEventListener('click', e => { if (e.target === $('menuPicker'
 function openThemeMenu(id){
   const th = themeById(id); if (!th) return;
   const items = [{ label: '名前変更', fn: () => renameTheme(id) }];
+  if (!th.system) items.push({ label: !th.locked ? 'テーマをロックする' : (UT.has(th.id) ? 'テーマをロックし直す' : 'テーマのロックを外す'), fn: () => themeLockFlow(th) });
   if (!th.system) items.push({ label: 'テーマを削除（再生リストは未分類へ）', danger: true, fn: () => deleteTheme(id) });
-  openMenu(th.name, items);
+  openMenu(themeName(th), items);
 }
 
 /* ================= library UI ================= */
 function setView(listId){
   const l = listById(listId); if (!l) return;
+  if (l.themeLocked && !UT.has(l.themeLocked)) return;
   S.view.mode = 'list';
   S.view.listId = l.id; S.view.themeId = l.themeId; save(); renderLibrary();
 }
 /* theme view: every list of the theme on one screen */
 function setThemeView(themeId){
   const th = themeById(themeId); if (!th) return;
+  if (!themeAccessible(th)) { promptUnlockTheme(th).then(ok => { if (ok) setThemeView(themeId); }); return; }
   S.view.mode = 'theme'; S.view.themeId = th.id; save(); renderLibrary();
   const already = S.play.scope && S.play.scope.type === 'theme' && S.play.scope.themeId === themeId && playTrackObj();
   if (already) return;
@@ -999,7 +1116,7 @@ function renderSide(){
     const box = document.createElement('div');
     box.className = 'theme' + (S.view.mode === 'theme' && S.view.themeId === th.id ? ' viewing' : '');
     const head = document.createElement('div'); head.className = 'thead';
-    const tn = document.createElement('span'); tn.className = 'tn'; tn.textContent = '📁 ' + th.name;
+    const tn = document.createElement('span'); tn.className = 'tn'; tn.textContent = '📁 ' + themeName(th);
     tn.title = 'テーマを全部見る';
     tn.onclick = () => setThemeView(th.id);
     head.appendChild(tn);
@@ -1008,7 +1125,13 @@ function renderSide(){
       b.onclick = e => { e.stopPropagation(); fn(); }; return b;
     };
     box.appendChild(head);
-    S.lists.filter(l => l.themeId === th.id).forEach(l => {
+    if (!themeAccessible(th)) {
+      const row = document.createElement('button'); row.className = 'lrow';
+      const ln = document.createElement('span'); ln.className = 'ln'; ln.textContent = '🔒 ロック中';
+      row.appendChild(ln);
+      row.onclick = async () => { await promptUnlockTheme(th); };
+      box.appendChild(row);
+    } else S.lists.filter(l => l.themeId === th.id).forEach(l => {
       const row = document.createElement('button');
       row.className = 'lrow' + (S.view.mode !== 'theme' && S.view.listId === l.id ? ' cur' : '');
       const ln = document.createElement('span'); ln.className = 'ln'; ln.textContent = nums[l.id] + '. ' + dispName(l);
@@ -1040,11 +1163,19 @@ function renderSelect(){
     t.appendChild(car);
     const fd = document.createElement('span'); fd.textContent = '📁';
     t.appendChild(fd);
-    const nm = document.createElement('span'); nm.className = 'ddname'; nm.textContent = th.name;
+    const nm = document.createElement('span'); nm.className = 'ddname'; nm.textContent = themeName(th);
     t.appendChild(nm);
     t.onclick = () => { closeDd(); setThemeView(th.id); };
     menu.appendChild(t);
     if (closed) return;
+    if (!themeAccessible(th)) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'ddlist';
+      b.textContent = '🔒 ロック中（タップで解除）';
+      b.onclick = async () => { closeDd(); await promptUnlockTheme(th); };
+      menu.appendChild(b);
+      return;
+    }
     S.lists.filter(l => l.themeId === th.id).forEach(l => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -1053,24 +1184,9 @@ function renderSelect(){
       b.onclick = async () => { closeDd(); setView(l.id); if (l.locked && !UL.has(l.id)) await promptUnlock(l); };
       menu.appendChild(b);
     });
-    const add = document.createElement('button');
-    add.type = 'button'; add.className = 'ddlist ddaddlist';
-    add.textContent = '＋ 再生リストを追加';
-    add.onclick = () => { closeDd(); addList(th.id); };
-    menu.appendChild(add);
-  });
-  const addRow = (label, fn) => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'ddadd' + (label.indexOf('テーマ') >= 0 ? ' themeadd' : ''); b.textContent = label;
-    b.onclick = () => { closeDd(); fn(); };
-    menu.appendChild(b);
-  };
-  addRow('＋ テーマを追加', () => {
-    const name = prompt('テーマの名前');
-    if (name && name.trim()) { const th = mkTheme(name.trim()); S.themes.push(th); save(); renderLibrary(); }
   });
   const p = viewList(); const th = themeById(S.view.themeId);
-  $('ddLabel').textContent = S.view.mode === 'theme' ? (th ? th.name : '—') : (p ? nums[p.id] + '. ' + dispName(p) : '—');
+  $('ddLabel').textContent = S.view.mode === 'theme' ? (th ? themeName(th) : '—') : (p ? nums[p.id] + '. ' + dispName(p) : '—');
 }
 function closeDd(){ document.querySelectorAll('.ddmenu.open').forEach(m => m.classList.remove('open')); }
 $('ddBtn').onclick = e => { e.stopPropagation(); $('ddMenu').classList.toggle('open'); };
@@ -1194,7 +1310,7 @@ function renderTracks(){
   $('plTitle').textContent = p ? dispName(p) : '—';
   paintAddPlaceholder();
   paintPlhead('list', p);
-  if (!p) { box.innerHTML = '<div class="empty">まだ再生リストがありません。テーマの「＋」から作ってください。</div>'; return; }
+  if (!p) { box.innerHTML = '<div class="empty">まだ再生リストがありません。「編集」から作ってください。</div>'; return; }
   if (p.locked && !UL.has(p.id)) {
     box.innerHTML = '';
     const d = document.createElement('div'); d.className = 'empty';
@@ -1210,9 +1326,18 @@ function renderTracks(){
 }
 function renderThemeTracks(box){
   const th = themeById(S.view.themeId);
-  $('plTitle').textContent = th ? th.name : '—';
+  $('plTitle').textContent = th ? themeName(th) : '—';
   paintPlhead('theme', null);
   if (!th) { box.innerHTML = '<div class="empty">テーマがありません。</div>'; return; }
+  if (!themeAccessible(th)) {
+    box.innerHTML = '';
+    const d = document.createElement('div'); d.className = 'empty';
+    d.textContent = 'このテーマはロックされています。';
+    const b = document.createElement('button'); b.className = 'btn small'; b.textContent = 'ロックを外す'; b.style.marginLeft = '10px';
+    b.onclick = () => promptUnlockTheme(th);
+    d.appendChild(b); box.appendChild(d);
+    return;
+  }
   const lists = S.lists.filter(l => l.themeId === th.id);
   if (!lists.length) { box.innerHTML = '<div class="empty">このテーマには再生リストがありません。</div>'; return; }
   const nums = listNumbers();
@@ -1268,11 +1393,45 @@ function addList(themeId){
 }
 function renameTheme(id){
   const th = themeById(id); if (!th) return;
+  if (th.locked && !UT.has(id)) {
+    const hint = prompt('ロック中に表示する目印', th.hint || '');
+    if (hint !== null) { th.hint = hint.trim(); save(); renderLibrary(); }
+    return;
+  }
+  if (th.locked && UT.has(id)) {
+    const u = UT.get(id);
+    const name = prompt('テーマの名前', u.name);
+    if (name && name.trim()) { u.name = name.trim(); th.updatedAt = nowIso(); encryptThemeInto(th, u.key, { name: u.name, lists: u.data }).then(() => { save(); renderLibrary(); updatePbInfo(); }); }
+    return;
+  }
   const name = prompt('テーマの名前', th.name);
   if (name && name.trim()) { th.name = name.trim(); th.updatedAt = nowIso(); save(); renderLibrary(); updatePbInfo(); }
 }
 function deleteTheme(id){
   const th = themeById(id); if (!th) return;
+  if (th.locked && !UT.has(id)) {
+    if (!confirm('ロック中のテーマ「' + themeName(th) + '」を削除しますか？中の再生リストは暗号化されたまま全て消えます。')) return;
+    const thObj = th;
+    const listObjs = S.lists.filter(l => l.themeId === id);
+    const thIdx = S.themes.findIndex(t => t.id === id);
+    S.lists = S.lists.filter(l => l.themeId !== id);
+    S.themes = S.themes.filter(t => t.id !== id);
+    if (S.view.themeId === id) { const nx = S.lists[0] || null; S.view.themeId = nx ? nx.themeId : (S.themes[0] ? S.themes[0].id : null); S.view.listId = nx ? nx.id : null; }
+    save(); renderLibrary(); updatePbInfo();
+    showUndo('テーマ「' + themeName(thObj) + '」を削除しました', () => {
+      S.themes.splice(Math.min(thIdx, S.themes.length), 0, thObj);
+      listObjs.forEach(l => S.lists.push(l));
+    });
+    return;
+  }
+  if (th.locked && UT.has(id)) {
+    const u = UT.get(id);
+    S.lists.filter(l => l.themeId === id).forEach(l => {
+      if (!l.locked && u.data[l.id]) { l.name = u.data[l.id].name; l.tracks = u.data[l.id].tracks; }
+      delete l.themeLocked;
+    });
+    UT.delete(id); th.locked = false; th.name = u.name; delete th.payload; delete th.crypto;
+  }
   if (!confirm('テーマ「' + th.name + '」を削除しますか？中の再生リストは「未分類」へ移ります。')) return;
   const misc = S.themes.find(t => t.system) || S.themes.find(t => t.name === '未分類') || S.themes[0];
   const idx = S.themes.findIndex(t => t.id === id);
@@ -1296,6 +1455,12 @@ function renameListFlow(p, refresh){
     const u = UL.get(p.id);
     const name = prompt('再生リストの名前', u.name);
     if (name && name.trim()) { u.name = name.trim(); touchList(p); save(); renderLibrary(); updatePbInfo(); refresh(); }
+    return;
+  }
+  if (p.themeLocked && UT.has(p.themeLocked)) {
+    const u = UT.get(p.themeLocked); const d = u.data[p.id];
+    const name = prompt('再生リストの名前', d ? d.name : '');
+    if (name && name.trim() && d) { d.name = name.trim(); touchList(p); save(); renderLibrary(); updatePbInfo(); refresh(); }
     return;
   }
   const name = prompt('再生リストの名前', p.name);
@@ -1324,17 +1489,20 @@ function deleteListFlow(p, refresh){
   const idx = S.lists.findIndex(x => x.id === p.id);
   const uEntry = UL.get(p.id) || null;
   const label = dispName(p);
+  const tData = (p.themeLocked && UT.has(p.themeLocked)) ? UT.get(p.themeLocked).data[p.id] : null;
   UL.delete(p.id);
   S.lists = S.lists.filter(x => x.id !== p.id);
   const next = S.lists[0] || null;
   if (S.view.listId === p.id) { S.view.listId = next ? next.id : null; S.view.themeId = next ? next.themeId : (S.themes[0] ? S.themes[0].id : null); }
   if (MORG.listId === p.id) { MORG.listId = next ? next.id : null; MORG.sel.clear(); MORG.mode = 'pick'; }
   if (typeof ORG !== 'undefined' && ORG) ['left', 'right'].forEach(k => { if (ORG[k].listId === p.id) ORG[k].listId = next ? next.id : null; });
+  if (p.themeLocked && UT.has(p.themeLocked)) { const u = UT.get(p.themeLocked); delete u.data[p.id]; const th2 = themeById(p.themeLocked); if (th2) encryptThemeInto(th2, u.key, { name: u.name, lists: u.data }).then(() => save()); }
   if (wasPlaying) stopPlayback();
   save(); renderLibrary(); refresh();
   showUndo('再生リスト「' + label + '」を削除しました', () => {
     S.lists.splice(Math.min(idx, S.lists.length), 0, p);
     if (uEntry) UL.set(p.id, uEntry);
+    if (tData && p.themeLocked && UT.has(p.themeLocked)) { const uu = UT.get(p.themeLocked); uu.data[p.id] = tData; const tt = themeById(p.themeLocked); if (tt) encryptThemeInto(tt, uu.key, { name: uu.name, lists: uu.data }).then(() => save()); }
     refresh();
   });
 }
@@ -1344,6 +1512,7 @@ function manageListMenu(p, refresh){
     { label: 'リスト名を変更', fn: () => renameListFlow(p, refresh) },
     { label: !p.locked ? 'ロックする' : (UL.has(p.id) ? 'ロックし直す' : 'ロックを外す'), fn: () => lockFlow(p, refresh) },
     { label: 'テーマ名を変更', fn: () => { if (th) { renameTheme(th.id); refresh(); } } },
+    ...(th && !th.system ? [{ label: !th.locked ? 'テーマをロックする' : (UT.has(th.id) ? 'テーマをロックし直す' : 'テーマのロックを外す'), fn: () => themeLockFlow(th, refresh) }] : []),
     { label: 'リストを削除', danger: true, fn: () => deleteListFlow(p, refresh) },
   ];
   if (th && !th.system) items.push({ label: 'テーマを削除（再生リストは未分類へ）', danger: true, fn: () => { deleteTheme(th.id); refresh(); } });
@@ -1589,8 +1758,14 @@ function fillMOrgMenu(){
   S.themes.forEach(th => {
     const ls = S.lists.filter(l => l.themeId === th.id);
     const h = document.createElement('div'); h.className = 'ddtheme';
-    h.innerHTML = '<span class="ddtname"></span>'; h.querySelector('.ddtname').textContent = th.name;
+    h.innerHTML = '<span class="ddtname"></span>'; h.querySelector('.ddtname').textContent = themeName(th);
     menu.appendChild(h);
+    if (!themeAccessible(th)) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'dditem';
+      b.textContent = '🔒 ロック中（タップで解除）';
+      b.onclick = async () => { menu.classList.remove('open'); await promptUnlockTheme(th); };
+      menu.appendChild(b);
+    } else {
     ls.forEach(l => {
       const b = document.createElement('button'); b.type = 'button';
       b.className = 'dditem' + (l.id === MORG.listId ? ' cur' : '');
@@ -1609,6 +1784,7 @@ function fillMOrgMenu(){
       MORG.listId = nl.id; MORG.sel.clear(); MORG.mode = 'pick'; renderMOrg();
     };
     menu.appendChild(add);
+    }
   });
   const at = document.createElement('button'); at.type = 'button'; at.className = 'ddadd themeadd';
   at.textContent = '＋ テーマを追加';
@@ -1627,7 +1803,7 @@ function paintMOrgBar(){
 }
 function renderMOrg(){
   const l = morgList();
-  $('mOrgSelLabel').textContent = l ? ((themeById(l.themeId) || {}).name + '／' + dispName(l)) : '—';
+  $('mOrgSelLabel').textContent = l ? (themeName(themeById(l.themeId)) + '／' + dispName(l)) : '—';
   const box = $('mOrgBody');
   const st = box.scrollTop;
   box.innerHTML = '';
@@ -1661,7 +1837,7 @@ function renderMOrgDest(box){
   if (!cands.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = '宛先にできる再生リストがありません。'; box.appendChild(e); return; }
   cands.forEach(l => {
     const b = document.createElement('button'); b.className = 'btn morgdest';
-    b.textContent = ((themeById(l.themeId) || {}).name || '') + '／' + dispName(l);
+    b.textContent = themeName(themeById(l.themeId)) + '／' + dispName(l);
     b.onclick = () => batchApply(l);
     box.appendChild(b);
   });
@@ -1988,9 +2164,9 @@ function updatePbInfo(){
   const i = q.findIndex(x => x.track.id === S.play.trackId && x.listId === S.play.listId);
   const sc = S.play.scope || { type: 'list' };
   let label;
-  if (sc.type === 'theme') { const th = themeById(sc.themeId); label = (th ? th.name : '') + 'を通して'; }
+  if (sc.type === 'theme') { const th = themeById(sc.themeId); label = (th ? themeName(th) : '') + 'を通して'; }
   else if (sc.type === 'all') label = '全体';
-  else { const l = playList(); const th = l ? themeById(l.themeId) : null; label = (th ? th.name + '／' : '') + (l ? listNumbers()[l.id] + '. ' + dispName(l) : ''); }
+  else { const l = playList(); const th = l ? themeById(l.themeId) : null; label = (th ? themeName(th) + '／' : '') + (l ? listNumbers()[l.id] + '. ' + dispName(l) : ''); }
   $('pbInfo').textContent = '再生中：' + label + (i >= 0 ? ' ・ ' + (i + 1) + '/' + q.length : '');
 }
 function updatePlayIcon(){
