@@ -59,6 +59,8 @@
   .seekrow input[type=range]{width:100%;accent-color:var(--lcd);height:18px}
   .transport{display:flex;align-items:center;gap:6px;margin-top:6px}
   .transport .push{margin-left:auto}
+  #btnYt{margin-left:auto}
+  @media (max-width:360px){.transport{flex-wrap:wrap}}
   .transport.t2{margin-top:5px}
   .dbtn{background:linear-gradient(180deg,#4a4a58,#2e2e39);border:1px solid #101014;color:#e8e8ea;width:38px;height:30px;border-radius:5px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
   .dbtn:hover{filter:brightness(1.15)}
@@ -375,13 +377,13 @@
   #btnExitMax{display:none}
   body.maxstage .stagewrap::before{content:"";position:fixed;inset:0;background:#000;z-index:270}
   body.maxstage .stage{position:fixed;top:calc(48px + env(safe-area-inset-top));right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom);left:env(safe-area-inset-left);width:auto;height:auto;aspect-ratio:auto;border:0;border-radius:0;z-index:271}
-  body.maxstage #btnExitMax{display:block;position:fixed;top:calc(6px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));z-index:272;min-height:36px;padding:6px 16px}
+  body.maxstage #btnExitMax{display:block;position:fixed;top:calc(4px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left));z-index:272;min-height:40px;padding:6px 20px;background:#fff;color:#101014;border:0;border-radius:999px;font-size:16px;font-weight:700}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="toprow">
-  <div class="stagewrap"><div class="stage" id="stage"></div><button type="button" class="btn ghost" id="btnExitMax">✕ 戻る</button></div>
+  <div class="stagewrap"><div class="stage" id="stage"></div><button type="button" class="btn ghost" id="btnExitMax">← 戻る</button></div>
   <div class="deck" id="deck">
     <div class="lcd"><div class="lcdrow"><div class="t" id="lcdTitle">—</div><div class="time" id="lcdTime">0:00 / 0:00</div></div><div class="lcdsub" id="pbInfo">再生中：—</div></div>
     <div class="seekrow"><input type="range" id="seek" min="0" max="1000" value="0"></div>
@@ -391,6 +393,7 @@
       <button class="dbtn" id="btnNext" title="次へ"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
       <button class="dbtn" id="btnRepeat" title="リピート"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg><span class="repbadge" id="repBadge">1</span></button>
       <button class="dbtn" id="btnShuffle" title="シャッフル"><svg viewBox="0 0 24 24"><path d="M10.6 9.5 12 8.1 8.9 5H4v2h4.1l2.5 2.5zm3.8 5L12 12.1l-1.4 1.4 2.4 2.4-1.6 1.6H4v2h8.1l3.2-3.2 2.6 2.6H22v-2h-2.6l-5-5zM22 5h-4.1l-1.9 1.9 1.4 1.4L19 6.7V9h3V5z" transform="scale(0.92)"/></svg></button>
+      <button class="tbtn" id="btnYt" title="この曲を YouTube で開く" hidden>リンク先を開く</button>
     </div>
     <div class="transport t2">
       <div class="vol"><button class="dbtn" id="btnMute" title="ミュート" style="width:32px;height:26px"><svg id="icoSndOn" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a3.5 3.5 0 0 0-2-3.15v6.3a3.5 3.5 0 0 0 2-3.15zm-2-7.6v2.1a5.5 5.5 0 0 1 0 11v2.1a7.5 7.5 0 0 0 0-15.2z"/></svg><svg id="icoSndOff" viewBox="0 0 24 24" style="display:none"><path d="M3 9v6h4l5 5V4L7 9H3zm14.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4-2.7-2.7z"/></svg></button><input type="range" id="vol" min="0" max="100" value="80"></div>
@@ -401,7 +404,7 @@
     <div class="msg" id="msg"></div>
     <div class="linkwait" id="linkWait">
       <span class="lt" id="linkWaitText"></span>
-      <button class="btn small" id="btnLinkOpen">開く</button>
+      <button class="btn small" id="btnLinkOpen">リンク先を開く</button>
       <button class="btn ghost small" id="btnLinkNext">次へ</button>
     </div>
   </div>
@@ -2130,6 +2133,8 @@ const frame = document.createElement('iframe');
 frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
 frame.referrerPolicy = 'strict-origin-when-cross-origin';
 frame.allowFullscreen = true;
+// 動画の題名やロゴを押しても外へ飛ばない（飛びたいときは「リンク先を開く」ボタン）
+frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
 stage.appendChild(frame);
 
 let P = { ready:false, state:-1, time:0, dur:0, loadTimer:null, errorTimer:null, parked:false };
@@ -2150,7 +2155,7 @@ function startListening(){
 frame.addEventListener('load', () => { startListening(); setTimeout(startListening, 600); });
 
 function embedUrl(vid, autoplay, startSec){
-  let u = 'https://www.youtube.com/embed/' + vid + '?enablejsapi=1&playsinline=1&rel=0&autoplay=' + (autoplay ? 1 : 0);
+  let u = 'https://www.youtube.com/embed/' + vid + '?enablejsapi=1&playsinline=1&rel=0&autoplay=' + (autoplay ? 1 : 0) + (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen ? '' : '&fs=0');
   if (startSec && startSec > 0) u += '&start=' + Math.floor(startSec);
   return u;
 }
@@ -2203,6 +2208,11 @@ function renderLinkWait(){
   if (show) $('linkWaitText').textContent = ((t.meta && t.meta.site) || 'リンク') + '：' + t.title;
 }
 $('btnLinkOpen').onclick = openLink;
+$('btnYt').onclick = () => {
+  if (!NP.vid) return;
+  cmd('pauseVideo');
+  window.open('https://www.youtube.com/watch?v=' + NP.vid + (P.time > 1 ? '&t=' + Math.floor(P.time) + 's' : ''), '_blank', 'noopener');
+};
 $('btnLinkNext').onclick = () => { P.parked = false; renderLinkWait(); step(1); };
 function stopPlayback(){
   S.play.listId = null; S.play.trackId = null; S.play.scope = { type: 'list' };
@@ -2296,6 +2306,7 @@ function updateLcd(){
   if (document.activeElement !== sk) sk.value = P.dur > 0 ? Math.round(P.time / P.dur * 1000) : 0;
 }
 function updatePbInfo(){
+  $('btnYt').hidden = !NP.vid;
   const q = playQueue();
   if (!S.play.trackId || !q.length) { $('pbInfo').textContent = '再生中：—'; return; }
   const i = q.findIndex(x => x.track.id === S.play.trackId && x.listId === S.play.listId);
