@@ -82,7 +82,6 @@
   .orghead .sp{margin-left:auto;display:flex;gap:8px;align-items:center}
   .orgnote{font-size:11.5px;color:var(--dim)}
   .orgadd{margin-bottom:12px}
-  .orgfoot{display:flex;justify-content:flex-end;margin-top:12px}
   .orggrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
   .orgpane{border:1px solid var(--line);border-radius:10px;padding:10px;background:#191920;min-height:180px}
   .orgpane.dragover{outline:2px solid var(--green);outline-offset:-2px}
@@ -325,7 +324,6 @@
       <div class="orgpane" id="orgLeft"></div>
       <div class="orgpane" id="orgRight"></div>
     </div>
-    <div class="orgfoot"><button class="btn small" id="btnOrgClose2">整理を終わる/ESC</button></div>
   </section>
 </div>
 <div class="undo" id="undoToast">
@@ -827,7 +825,6 @@ function closeOrg(){
 }
 $('btnOrg').onclick = () => openOrg();
 $('btnOrgClose').onclick = () => closeOrg();
-$('btnOrgClose2').onclick = () => closeOrg();
 document.addEventListener('keydown', e => { if (ORG && e.key === 'Escape') closeOrg(); });
 function hideDropPanel(){ $('dropPanel').classList.remove('open'); }
 function closeMovePicker(){ $('movePicker').classList.remove('open'); }
