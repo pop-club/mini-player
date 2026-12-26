@@ -1124,7 +1124,7 @@ function renderTracks(){
   if (S.view.mode === 'theme') { renderThemeTracks(box); return; }
   const p = viewList();
   $('plTitle').textContent = p ? dispName(p) : '—';
-  $('urlInput').placeholder = 'YouTubeのURLを貼る';
+  $('urlInput').placeholder = 'URLを貼る（「マイリスト」に追加）';
   paintPlhead('list', p);
   if (!p) { box.innerHTML = '<div class="empty">まだ再生リストがありません。テーマの「＋」から作ってください。</div>'; return; }
   if (p.locked && !UL.has(p.id)) {
@@ -1148,14 +1148,12 @@ function renderThemeTracks(box){
   const lists = S.lists.filter(l => l.themeId === th.id);
   if (!lists.length) { box.innerHTML = '<div class="empty">このテーマには再生リストがありません。</div>'; return; }
   const nums = listNumbers();
-  const base = themeBaseList();
-  $('urlInput').placeholder = 'URLを貼る（「' + (base ? dispName(base) : '') + '」に追加）';
+  $('urlInput').placeholder = 'URLを貼る（「マイリスト」に追加）';
   lists.forEach(l => {
     const h = document.createElement('div'); h.className = 'grouphead';
-    h.textContent = nums[l.id] + '. ' + dispName(l) + '（' + (tracksAccessible(l) ? tracksOf(l).length : '🔒') + '）' + (base && l.id === base.id ? ' ・ 追加先' : '');
-    h.title = '追加先にする';
+    h.textContent = nums[l.id] + '. ' + dispName(l) + '（' + (tracksAccessible(l) ? tracksOf(l).length : '🔒') + '）';
     h.style.cursor = 'pointer';
-    h.onclick = () => { S.view.listId = l.id; save(); renderLibrary(); };
+    h.onclick = () => setView(l.id);
     box.appendChild(h);
     if (l.locked && !UL.has(l.id)) {
       const d = document.createElement('div'); d.className = 'empty';
@@ -1316,6 +1314,22 @@ function normalListFor(themeId){
 }
 let SUPPRESS_VIEW_JUMP = false;
 /* add from arbitrary text: YouTube goes to a normal list, every other URL goes to the theme's links list */
+/* every add lands in the inbox list (マイリスト), then the view jumps to where it landed */
+function myList(){
+  let l = S.lists.find(x => x.kind !== 'links' && x.name === 'マイリスト');
+  if (!l) {
+    const th = S.themes[0];
+    if (!th) return null;
+    l = mkList(th.id, 'マイリスト', []);
+    S.lists.push(l); save();
+  }
+  return l;
+}
+function jumpToAdded(p, kind){
+  if (!p || !kind || kind === 'locked') return;
+  const land = kind === 'youtube' ? p : linkListFor(p.themeId);
+  if (land) setView(land.id);
+}
 async function addFromText(list, text){
   const vid = parseVideoId(text);
   if (vid) {
@@ -1343,17 +1357,18 @@ function showErr(text){
 }
 $('btnAdd').onclick = async () => {
   showErr('');
-  const p = S.view.mode === 'theme' ? themeBaseList() : viewList();
+  const p = myList();
   if (!p) { showErr('先に再生リストを作ってください。'); return; }
   const kind = await addFromText(p, $('urlInput').value);
   if (!kind) { showErr('URLとして読み取れませんでした。YouTubeのURLか、サイトのURLを貼ってください。'); return; }
   if (kind === 'locked') { showErr('リンク集がロック中です。先にロックを外してください。'); return; }
+  jumpToAdded(p, kind);
   $('urlInput').value = '';
 };
 $('urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnAdd').click(); });
 
 /* narrow screens: add via a bottom sheet instead of the small inline field */
-function sheetTarget(){ return S.view.mode === 'theme' ? themeBaseList() : viewList(); }
+function sheetTarget(){ return myList(); }
 $('btnAddOpen').onclick = () => {
   const p = sheetTarget();
   $('sheetTitle').textContent = 'URLを追加' + (p ? '（「' + dispName(p) + '」へ）' : '');
@@ -1376,6 +1391,7 @@ $('sheetAdd').onclick = async () => {
   if (kind === 'locked') { err.textContent = 'リンク集がロック中です。先にロックを外してください。'; err.style.display = 'block'; return; }
   $('sheetInput').value = '';
   $('addSheet').classList.remove('open');
+  jumpToAdded(p, kind);
 };
 $('sheetInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('sheetAdd').click(); });
 
@@ -1388,7 +1404,7 @@ async function checkClipboard(){
     if (!text || text === clipOfferedFor) return;
     const vid = parseVideoId(text);
     if (!vid && !/^https?:\/\/\S+$/.test(text)) return;
-    const p = ORG ? paneBase(ORG.left) : viewList();
+    const p = ORG ? paneBase(ORG.left) : myList();
     if (!p) return;
     if (vid && tracksOf(p).some(t => t.videoId === vid)) return;
     if (!vid && S.lists.some(l => tracksOf(l).some(t => t.url === text))) return;
@@ -1409,8 +1425,8 @@ $('clipAdd').onclick = async () => {
   $('clipBar').classList.remove('open'); clipText = null;
   if (!text) return;
   if (ORG) { const p = paneBase(ORG.left); if (!p) return; SUPPRESS_VIEW_JUMP = true; await addFromText(p, text); SUPPRESS_VIEW_JUMP = false; return; }
-  const p = S.view.mode === 'theme' ? themeBaseList() : viewList();
-  if (p) await addFromText(p, text);
+  const p = myList();
+  if (p) { const kind = await addFromText(p, text); jumpToAdded(p, kind); }
 };
 $('clipClose').onclick = () => { $('clipBar').classList.remove('open'); clipText = null; };
 window.addEventListener('focus', checkClipboard);
@@ -1419,17 +1435,18 @@ document.addEventListener('paste', async e => {
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
   const text = (e.clipboardData || window.clipboardData).getData('text');
   if (ORG) { const p = paneBase(ORG.left); if (!p) return; SUPPRESS_VIEW_JUMP = true; const kind = await addFromText(p, text); SUPPRESS_VIEW_JUMP = false; if (kind) e.preventDefault(); return; }
-  const p = viewList(); if (!p) return;
+  const p = myList(); if (!p) return;
   const kind = await addFromText(p, text);
-  if (kind) e.preventDefault();
+  if (kind) { e.preventDefault(); jumpToAdded(p, kind); }
 });
 document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', async e => {
   e.preventDefault();
   const text = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
   if (ORG) { const p = paneBase(ORG.left); if (p) { SUPPRESS_VIEW_JUMP = true; await addFromText(p, text); SUPPRESS_VIEW_JUMP = false; } return; }
-  const p = S.view.mode === 'theme' ? themeBaseList() : viewList(); if (!p) return;
-  await addFromText(p, text);
+  const p = myList(); if (!p) return;
+  const kind = await addFromText(p, text);
+  jumpToAdded(p, kind);
 });
 
 /* ================= JSON export / import ================= */
@@ -1714,7 +1731,7 @@ function init(){
   /* validate view/play references after load or import */
   if (!viewList()) { const f = S.lists[0]; S.view.listId = f ? f.id : null; S.view.themeId = f ? f.themeId : (S.themes[0] ? S.themes[0].id : null); }
   if (S.play.listId && !playList()) { S.play.listId = null; S.play.trackId = null; }
-  paintRepeat(); paintShuffle(); paintPin(); paintMute();
+  paintRepeat(); paintShuffle(); paintMute();
   renderLibrary();
   const t = playTrackObj() || (() => { const l = playList() || viewList(); return l && tracksOf(l)[0] ? { listId: l.id, track: tracksOf(l)[0] } : null; })();
   if (t) {
