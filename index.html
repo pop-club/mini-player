@@ -149,6 +149,30 @@
     .libselect{display:block}
     .sprow{display:flex}
   }
+  /* compact spacing when shrunk (narrow window or deck mode) */
+  @media (max-width:720px){
+    .deck{padding:8px}
+    .lcd{padding:5px 8px;gap:8px}
+    .lcd .t{font-size:12.5px}
+    .lcd .time{font-size:12px}
+    .pbinfo{margin:4px 1px 1px;font-size:11.5px}
+    .seek{margin:5px 0 1px}
+    .transport{gap:5px;margin-top:6px}
+    .tbtn{padding:6px 9px;font-size:13px}
+    .tbtn.wide{padding:6px 9px;font-size:11.5px}
+    .volrow{margin-top:6px;gap:8px}
+    .library{padding:10px}
+    .libhead{margin-bottom:8px}
+    .plhead{margin:6px 0 3px}
+    .addrow{margin:5px 0 3px}
+    .addrow input{padding:8px 10px}
+    .track{gap:8px;padding:5px}
+    .grouphead{margin:10px 0 4px}
+  }
+  body.bar .deck{padding:8px}
+  body.bar .transport{gap:5px;margin-top:6px}
+  body.bar .volrow{margin-top:6px}
+  body.bar .library{padding:10px}
   /* bar mode: no video, deck + library stacked */
   body.bar .stagewrap{display:none}
   body.bar .wrap{display:flex;flex-direction:column;max-width:none;padding:8px}
@@ -678,7 +702,7 @@ function renderTracks(){
   $('plTitle').textContent = p ? dispName(p) : '—';
   $('urlInput').placeholder = 'YouTubeのURLを貼る';
   paintPlhead('list', p);
-  if (!p) { box.innerHTML = '<div class="empty">まだリストがありません。左のテーマの「＋」から最初の再生リストを作ってください。</div>'; return; }
+  if (!p) { box.innerHTML = '<div class="empty">まだ再生リストがありません。テーマの「＋」から作ってください。</div>'; return; }
   if (p.locked && !UL.has(p.id)) {
     box.innerHTML = '';
     const d = document.createElement('div'); d.className = 'empty';
@@ -698,7 +722,7 @@ function renderThemeTracks(box){
   paintPlhead('theme', null);
   if (!th) { box.innerHTML = '<div class="empty">テーマがありません。</div>'; return; }
   const lists = S.lists.filter(l => l.themeId === th.id);
-  if (!lists.length) { box.innerHTML = '<div class="empty">このテーマにはリストがありません。テーマの「＋」から作ってください。</div>'; return; }
+  if (!lists.length) { box.innerHTML = '<div class="empty">このテーマには再生リストがありません。</div>'; return; }
   const base = themeBaseList();
   $('urlInput').placeholder = 'URLを貼る（「' + (base ? dispName(base) : '') + '」に追加）';
   lists.forEach(l => {
