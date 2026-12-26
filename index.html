@@ -14,8 +14,8 @@
   body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
   .wrap{max-width:1280px;margin:0 auto;padding:14px;display:flex;flex-direction:column;gap:8px}
   /* stacked form: cap the preview so it does not tower over the deck */
-  @media (max-width:920px){ .stagewrap{max-width:660px;width:100%;margin:0 auto} }
-  @media (min-width:921px){
+  @media (max-width:1199px){ .stagewrap{max-width:660px;width:100%;margin:0 auto} }
+  @media (min-width:1200px){
     .wrap{display:grid;grid-template-columns:400px minmax(0,1fr);grid-template-areas:'deck stage' 'lib lib';align-items:start}
     .stagewrap{grid-area:stage}
     .deck{grid-area:deck}
@@ -34,11 +34,8 @@
   .toprow{display:block}
   @media (min-width:1200px){ .toprow{display:contents} }
   @media (min-width:921px) and (max-width:1199px){
-    body.bar .toprow, body.org .toprow{display:contents}
-    body:not(.org):not(.bar) .wrap{display:flex;flex-direction:column}
-    body:not(.org):not(.bar) .toprow{display:flex;gap:8px;position:sticky;top:8px;z-index:40;background:var(--bg)}
-    body:not(.org):not(.bar) .toprow .deck{width:400px;flex:none;order:1}
-    body:not(.org):not(.bar) .toprow .stagewrap{flex:1;min-width:0;order:2}
+    body:not(.org):not(.bar) .toprow{position:sticky;top:8px;z-index:40;background:var(--bg)}
+    body.org .stagewrap{max-width:220px;margin-left:0}
   }
   @media (max-width:640px){.wrap{padding:8px;gap:10px}}
   .stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;border:1px solid #000;box-shadow:0 4px 18px rgba(0,0,0,.45)}
@@ -180,6 +177,17 @@
   .track:hover{background:var(--panel2)}
   .track.cur{background:rgba(57,255,106,.10);border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
   .track.cur .t{color:var(--accent)}
+  .track.cur .t{display:flex;align-items:center;gap:8px}
+  .eq{display:inline-flex;align-items:flex-end;gap:2px;height:13px;flex:none}
+  .eq i{width:3px;background:var(--accent);border-radius:1px;transform-origin:bottom;animation:eqb .9s ease-in-out infinite}
+  .eq i:nth-child(1){height:55%;animation-delay:0s}
+  .eq i:nth-child(2){height:100%;animation-delay:.28s}
+  .eq i:nth-child(3){height:40%;animation-delay:.52s}
+  .eq i:nth-child(4){height:75%;animation-delay:.14s}
+  @keyframes eqb{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+  body.paused .eq i{animation-play-state:paused}
+  .lrow .pb{animation:pbpulse 1.4s ease-in-out infinite}
+  @keyframes pbpulse{50%{opacity:.3}}
   .track img{width:96px;height:54px;object-fit:cover;border-radius:7px;background:#000;flex:none}
   @media (max-width:640px){.track img{width:80px;height:45px}}
   .track .meta{min-width:0;flex:1}
@@ -222,9 +230,9 @@
   body.bar .volrow{margin-top:6px}
   body.bar .library{padding:10px}
   /* bar mode: no video, deck + library stacked */
-  @media (max-width:920px){ body.bar .deck{max-width:660px;width:100%;margin:0 auto} }
+  @media (max-width:1199px){ body.bar .deck{max-width:660px;width:100%;margin:0 auto} }
   body.bar .stagewrap{display:none}
-  @media (max-width:920px){ body.bar .wrap{display:flex;flex-direction:column;max-width:none;padding:8px} }
+  @media (max-width:1199px){ body.bar .wrap{display:flex;flex-direction:column;max-width:none;padding:8px} }
   /* deck mode on wide screens: the deck takes the video view's place and width */
   @media (min-width:921px){
     body.bar .wrap{grid-template-areas:'deck deck' 'lib lib'}
@@ -978,6 +986,7 @@ function buildTrackRow(l, t, i, onPlay){
   const tt = document.createElement('div'); tt.className = 't'; tt.textContent = t.title;
   const aa = document.createElement('div'); aa.className = 'a'; aa.textContent = t.author || '';
   meta.appendChild(tt); meta.appendChild(aa);
+  if (isCur) { const eq = document.createElement('span'); eq.className = 'eq'; eq.innerHTML = '<i></i><i></i><i></i><i></i>'; tt.insertBefore(eq, tt.firstChild); }
   const ops = document.createElement('div'); ops.className = 'ops';
   const mk = (label, title, fn) => {
     const b = document.createElement('button'); b.className = 'iconbtn'; b.textContent = label; b.title = title;
@@ -1534,6 +1543,7 @@ function updatePbInfo(){
 }
 function updatePlayIcon(){
   const playing = P.state === 1 || P.state === 3;
+  document.body.classList.toggle('paused', !playing);
   $('icoPlay').style.display = playing ? 'none' : '';
   $('icoPause').style.display = playing ? '' : 'none';
 }
