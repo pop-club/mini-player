@@ -378,6 +378,10 @@
     body:not(.maxstage) .toprow{display:contents}
     body:not(.maxstage) .stagewrap{position:sticky;top:0;z-index:30;background:var(--bg)}
   }
+  /* スマホ縦: 曲の一覧を下へ送っても、リストを選ぶ欄は上に残す(上に固定している分 --listtop の下) */
+  @media (max-width:720px) and (min-height:501px){
+    body:not(.maxstage) .libselect{position:sticky;top:var(--listtop,0px);z-index:28;background:var(--panel,#17171d);margin:-6px -4px 6px;padding:6px 4px;box-shadow:0 8px 10px -8px rgba(0,0,0,.7)}
+  }
   /* 映像「大」: 全画面にできない端末（iPhone など）でも画面いっぱいに出す。iframe は動かさないので再生は途切れない */
   #btnExitMax{display:none}
   body.maxstage .stagewrap::before{content:"";position:fixed;inset:0;background:#000;z-index:270}
@@ -2449,6 +2453,8 @@ function followCur(){
   let cover;
   if (getComputedStyle($('deck')).position === 'sticky') cover = $('deck').offsetHeight;
   else cover = (getComputedStyle(wrap).position === 'sticky' ? wrap.offsetHeight : 0) + (document.body.classList.contains('compact') ? 0 : 46);
+  const sel = document.querySelector('.libselect');
+  if (sel && getComputedStyle(sel).position === 'sticky') cover += sel.offsetHeight;
   window.scrollTo({ top: Math.max(0, window.scrollY + anchor.getBoundingClientRect().top - cover - 4), behavior: 'smooth' });
 }
 function step(d, auto){
@@ -2604,6 +2610,7 @@ function paintMini(){
   const home = inline ? wrap : document.body;
   if (m.parentElement !== home) home.appendChild(m);
   m.classList.toggle('inline', inline);
+  paintListTop(inline);
   if (inline) { m.classList.remove('on'); m.style.top = ''; return; }
   const stage = wrap.getBoundingClientRect();
   const top = stage.height ? Math.max(0, stage.bottom) : 0;
@@ -2611,6 +2618,13 @@ function paintMini(){
   m.classList.toggle('on', on);
   if (on) m.style.top = top + 'px';
 }
+/* リストを選ぶ欄を止める高さ = 上に固定している動画(と1行デッキ)、映像なしのときはデッキ */
+function paintListTop(inline){
+  const bar = document.body.classList.contains('bar');
+  const h = inline ? document.querySelector('.stagewrap').offsetHeight : (bar && getComputedStyle($('deck')).position === 'sticky' ? $('deck').offsetHeight : 0);
+  document.documentElement.style.setProperty('--listtop', h + 'px');
+}
+if (window.ResizeObserver) { const ro = new ResizeObserver(() => paintMini()); ro.observe(document.querySelector('.stagewrap')); ro.observe($('deck')); }
 $('miniMore').onclick = () => {
   const open = document.body.classList.toggle('deckopen');
   $('miniMore').textContent = open ? '▴' : '▾';
