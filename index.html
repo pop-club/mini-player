@@ -2352,6 +2352,14 @@ function embedUrl(vid, autoplay, startSec){
 function loadVid(vid, title, opts){
   opts = opts || {};
   NP = { vid, title: title || '' };
+  /* 次の曲などは、今のプレイヤーのまま動画だけ差し替える。作り直すと、スマホは自動再生を止めることがある */
+  if (opts.autoplay && P.ready) {
+    P.state = -1; P.time = opts.start || 0; P.dur = 0; P.loadSeq = (P.loadSeq || 0) + 1; P.swapping = true;
+    cmd('loadVideoById', [{ videoId: vid, startSeconds: opts.start || 0 }]);
+    updateLcd(); updatePlayIcon(); updatePbInfo(); updateMediaSession();
+    return;
+  }
+  P.swapping = false;
   P.ready = false; P.state = -1; P.time = opts.start || 0; P.dur = 0; P.loadSeq = (P.loadSeq || 0) + 1;
   frame.src = embedUrl(vid, !!opts.autoplay, opts.start || 0);
   updateLcd(); updatePlayIcon(); updatePbInfo(); updateMediaSession();
@@ -2485,16 +2493,18 @@ window.addEventListener('message', e => {
     if (typeof d.info.playerState === 'number') {
       const prev = P.state;
       P.state = d.info.playerState; updatePlayIcon();
+      if (P.state !== 0) P.swapping = false;
       if (P.state === 1) { ERRORS = 0; P.lastEndedKey = null; }
-      if (P.state === 0 && prev !== 0) onEnded();
+      if (P.state === 0 && prev !== 0 && !P.swapping) onEnded();   // 差し替え直後に届く「前の曲が終わった」は無視
     }
     updateLcd();
   }
   if (d.event === 'onStateChange') {
     const prev = P.state;
     P.state = d.info; updatePlayIcon();
+    if (d.info !== 0) P.swapping = false;
     if (d.info === 1) { ERRORS = 0; P.lastEndedKey = null; }
-    if (d.info === 0 && prev !== 0) onEnded();
+    if (d.info === 0 && prev !== 0 && !P.swapping) onEnded();
   }
   if (d.event === 'onError') {
     ERRORS++;
